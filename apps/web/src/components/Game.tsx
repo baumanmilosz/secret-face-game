@@ -1,0 +1,253 @@
+import { QUESTIONS, generateBoard, getQuestion, type Character, type LogEntry } from "@secret-face/shared";
+import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useMemo, useState } from "react";
+import type { GameView, PlayerView } from "../net.ts";
+import { Avatar } from "./Avatar.tsx";
+
+interface Props {
+  view: GameView;
+  myId: string;
+  secret: number | null;
+  onAsk: (targetId: string, questionId: string) => void;
+  onGuess: (targetId: string, characterId: number) => void;
+  onRematch: () => void;
+  onLeave: () => void;
+}
+
+const GROUPS = [...new Set(QUESTIONS.map((q) => q.group))];
+
+function useNow(interval = 250) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), interval);
+    return () => clearInterval(id);
+  }, [interval]);
+  return now;
+}
+
+function describe(entry: LogEntry, name: (id: string) => string, board: Character[]): string {
+  switch (entry.kind) {
+    case "ask":
+      return `${name(entry.actorId)} → ${name(entry.targetId)}: ${getQuestion(entry.questionId)?.label ?? "?"} ${entry.answer ? "TAK" : "NIE"}`;
+    case "guess":
+      return `${name(entry.actorId)} zgaduje, że ${name(entry.targetId)} to ${board[entry.characterId]?.name}: ${entry.correct ? "TRAFIONE!" : "pudło"}`;
+    case "timeout":
+      return `${name(entry.actorId)} nie zdążył(a) z ruchem`;
+    case "left":
+      return `${name(entry.actorId)} opuścił(a) grę`;
+    case "win":
+      return `${name(entry.actorId)} wygrywa!`;
+  }
+}
+
+export function Game({ view, myId, secret, onAsk, onGuess, onRematch, onLeave }: Props) {
+  const board = useMemo(() => generateBoard(view.seed), [view.seed]);
+  const byId = useMemo(() => new Map(view.players.map((p) => [p.id, p])), [view.players]);
+  const name = (id: string) => (id === myId ? "Ty" : byId.get(id)?.nickname ?? "?");
+  const me = byId.get(myId);
+  const opponents = view.players.filter((p) => p.id !== myId);
+
+  const [selectedId, setSelectedId] = useState<string>(() => opponents.find((p) => p.alive)?.id ?? myId);
+  const [mode, setMode] = useState<"ask" | "guess">("ask");
+  const [group, setGroup] = useState(GROUPS[0]!);
+  const [pendingGuess, setPendingGuess] = useState<number | null>(null);
+
+  const selected = byId.get(selectedId) ?? opponents[0] ?? me!;
+  const myTurn = view.phase === "playing" && view.turnPlayerId === myId;
+  const canTarget = myTurn && selected.id !== myId && selected.alive;
+  const secondsLeft = Math.max(0, Math.ceil((view.turnEndsAt - useNow()) / 1000));
+
+  // Move off a target once they are eliminated.
+  useEffect(() => {
+    if (!selected.alive && view.phase === "playing") {
+      const next = opponents.find((p) => p.alive);
+      if (next) setSelectedId(next.id);
+    }
+  }, [selected.alive, view.phase, opponents]);
+
+  useEffect(() => setPendingGuess(null), [view.turnPlayerId, selectedId, mode]);
+
+  const lastEntry = view.log.at(-1);
+  const candidates = new Set(selected.candidates);
+  const revealed = selected.id === myId ? secret ?? -1 : selected.revealedSecret;
+
+  return (
+    <main className="game">
+      <header className="topbar">
+        <div className="secret-card">
+          {secret !== null && board[secret] && <Avatar character={board[secret]} />}
+          <div>
+            <small>Twoja tajna twarz</small>
+            <strong>{secret !== null ? board[secret]?.name : "…"}</strong>
+          </div>
+        </div>
+        <div className={`turn ${myTurn ? "mine" : ""}`}>
+          {view.phase === "finished" ? (
+            <strong>Koniec gry</strong>
+          ) : (
+            <>
+              <small>{myTurn ? "Twój ruch" : `Ruch: ${name(view.turnPlayerId)}`}</small>
+              <strong className={secondsLeft <= 10 ? "urgent" : ""}>{secondsLeft}s</strong>
+            </>
+          )}
+        </div>
+      </header>
+
+      <nav className="player-tabs" aria-label="Plansze graczy">
+        {view.players.map((p) => (
+          <PlayerTab key={p.id} player={p} me={p.id === myId} active={p.id === selected.id} turn={p.id === view.turnPlayerId} onClick={() => setSelectedId(p.id)} board={board} />
+        ))}
+      </nav>
+
+      <p className="board-caption">
+        {selected.id === myId ? "Co inni wiedzą o Tobie" : `Plansza gracza ${selected.nickname}`} · zostało {selected.candidates.length}
+      </p>
+
+      <section className="board">
+        {board.map((c) => {
+          const out = !candidates.has(c.id);
+          const isRevealed = revealed === c.id;
+          const guessable = canTarget && mode === "guess" && !out;
+          return (
+            <motion.button
+              key={c.id}
+              className={`tile ${pendingGuess === c.id ? "picked" : ""} ${isRevealed ? "revealed" : ""} ${guessable ? "guessable" : ""}`}
+              animate={{ rotateY: out ? 180 : 0 }}
+              transition={{ type: "spring", stiffness: 260, damping: 22 }}
+              disabled={!guessable}
+              onClick={() => setPendingGuess(c.id)}
+              aria-label={`${c.name}${out ? ", odrzucony" : ""}`}
+            >
+              <span className="face front">
+                <Avatar character={c} />
+                <span className="name">{c.name}</span>
+              </span>
+              <span className="face back" />
+            </motion.button>
+          );
+        })}
+      </section>
+
+      {view.phase === "playing" && (
+        <section className="actions">
+          {!me?.alive ? (
+            <p className="hint">Odpadłeś(-aś). Oglądasz grę do końca.</p>
+          ) : !myTurn ? (
+            <p className="hint">Czekaj na swój ruch. Możesz przeglądać plansze innych graczy.</p>
+          ) : selected.id === myId || !selected.alive ? (
+            <p className="hint">Wybierz przeciwnika u góry.</p>
+          ) : (
+            <>
+              <div className="mode-switch" role="tablist">
+                <button role="tab" aria-selected={mode === "ask"} className={mode === "ask" ? "on" : ""} onClick={() => setMode("ask")}>
+                  Zapytaj
+                </button>
+                <button role="tab" aria-selected={mode === "guess"} className={mode === "guess" ? "on" : ""} onClick={() => setMode("guess")}>
+                  Zgadnij
+                </button>
+              </div>
+
+              {mode === "ask" ? (
+                <>
+                  <div className="chips">
+                    {GROUPS.map((g) => (
+                      <button key={g} className={`chip ${g === group ? "on" : ""}`} onClick={() => setGroup(g)}>
+                        {g}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="questions">
+                    {QUESTIONS.filter((q) => q.group === group).map((q) => (
+                      <button key={q.id} className="question" onClick={() => onAsk(selected.id, q.id)}>
+                        {q.label}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <div className="guess-bar">
+                  {pendingGuess === null ? (
+                    <p className="hint">Dotknij twarzy na planszy gracza {selected.nickname}.</p>
+                  ) : (
+                    <button className="btn primary" onClick={() => onGuess(selected.id, pendingGuess)}>
+                      To jest {board[pendingGuess]?.name}!
+                    </button>
+                  )}
+                  <small>Pudło = tracisz ruch.</small>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      <AnimatePresence mode="popLayout">
+        {lastEntry && (
+          <motion.div
+            key={view.log.length}
+            className={`toast ${lastEntry.kind === "ask" ? (lastEntry.answer ? "yes" : "no") : lastEntry.kind === "guess" && lastEntry.correct ? "yes" : ""}`}
+            initial={{ y: 20, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            {describe(lastEntry, name, board)}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <details className="log">
+        <summary>Historia ({view.log.length})</summary>
+        <ol>
+          {[...view.log].reverse().map((entry, i) => (
+            <li key={view.log.length - i}>{describe(entry, name, board)}</li>
+          ))}
+        </ol>
+      </details>
+
+      {view.phase === "finished" && (
+        <motion.div className="overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+          <motion.div className="result" initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }}>
+            <p className="eyebrow">Koniec gry</p>
+            <h2>{view.winnerId === myId ? "Wygrywasz!" : `Wygrywa ${name(view.winnerId)}`}</h2>
+            <ul className="reveals">
+              {view.players.map((p) =>
+                board[p.revealedSecret] ? (
+                  <li key={p.id}>
+                    <Avatar character={board[p.revealedSecret]!} />
+                    <span>
+                      {p.id === myId ? "Ty" : p.nickname}
+                      <small>{board[p.revealedSecret]!.name} · {p.score} pkt</small>
+                    </span>
+                  </li>
+                ) : null,
+              )}
+            </ul>
+            {view.hostId === myId ? (
+              <button className="btn primary" onClick={onRematch}>
+                Rewanż
+              </button>
+            ) : (
+              <p className="hint">Host może rozpocząć rewanż.</p>
+            )}
+            <button className="btn link" onClick={onLeave}>
+              Wyjdź
+            </button>
+          </motion.div>
+        </motion.div>
+      )}
+    </main>
+  );
+}
+
+function PlayerTab({ player, me, active, turn, onClick, board }: { player: PlayerView; me: boolean; active: boolean; turn: boolean; onClick: () => void; board: Character[] }) {
+  const revealed = board[player.revealedSecret];
+  return (
+    <button className={`player-tab ${active ? "active" : ""} ${turn ? "is-turn" : ""} ${player.alive ? "" : "out"} ${player.connected ? "" : "offline"}`} onClick={onClick}>
+      <span className="mini">{revealed ? <Avatar character={revealed} /> : <span className="q">?</span>}</span>
+      <span className="who">
+        {me ? "Ty" : player.nickname}
+        <small>{player.alive ? `${player.candidates.length} twarzy` : "odpada"}</small>
+      </span>
+    </button>
+  );
+}
