@@ -1,5 +1,8 @@
 import {
   QUESTIONS,
+  REACTIONS,
+  REACTION_COOLDOWN_MS,
+  type Reaction,
   generateBoard,
   getQuestion,
   isUseful,
@@ -9,7 +12,7 @@ import {
 } from "@secret-face/shared";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
-import type { GameView, PlayerView } from "../net.ts";
+import type { GameView, PlayerView, ReactionBubble } from "../net.ts";
 import { useGameFeedback } from "../feedback.ts";
 import { isMuted, playSound, setMuted } from "../sound.ts";
 import { Avatar } from "./Avatar.tsx";
@@ -18,6 +21,8 @@ interface Props {
   view: GameView;
   myId: string;
   secret: number | null;
+  reactions: ReactionBubble[];
+  onReact: (emoji: Reaction) => void;
   onAsk: (targetId: string, questionId: string) => void;
   onGuess: (targetId: string, characterId: number) => void;
   onRematch: () => void;
@@ -50,7 +55,7 @@ function describe(entry: LogEntry, name: (id: string) => string, board: Characte
   }
 }
 
-export function Game({ view, myId, secret, onAsk, onGuess, onRematch, onLeave }: Props) {
+export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, onRematch, onLeave }: Props) {
   const board = useMemo(() => generateBoard(view.seed), [view.seed]);
   const byId = useMemo(() => new Map(view.players.map((p) => [p.id, p])), [view.players]);
   const name = (id: string) => (id === myId ? "Ty" : byId.get(id)?.nickname ?? "?");
@@ -99,6 +104,13 @@ export function Game({ view, myId, secret, onAsk, onGuess, onRematch, onLeave }:
   }, [myTurn, view.turnPlayerId]);
 
   useGameFeedback(view.log, myId);
+  const [reactionCooldown, setReactionCooldown] = useState(false);
+  const react = (emoji: Reaction) => {
+    if (reactionCooldown) return;
+    onReact(emoji);
+    setReactionCooldown(true);
+    setTimeout(() => setReactionCooldown(false), REACTION_COOLDOWN_MS);
+  };
   const [muted, setMutedState] = useState(isMuted);
   const toggleMute = () => {
     setMuted(!muted);
@@ -147,7 +159,16 @@ export function Game({ view, myId, secret, onAsk, onGuess, onRematch, onLeave }:
 
       <nav className="player-tabs" aria-label="Plansze graczy">
         {view.players.map((p) => (
-          <PlayerTab key={p.id} player={p} me={p.id === myId} active={p.id === selected.id} turn={p.id === view.turnPlayerId} onClick={() => setSelectedId(p.id)} board={board} />
+          <PlayerTab
+            key={p.id}
+            player={p}
+            me={p.id === myId}
+            active={p.id === selected.id}
+            turn={p.id === view.turnPlayerId}
+            onClick={() => setSelectedId(p.id)}
+            board={board}
+            reactions={reactions.filter((r) => r.playerId === p.id)}
+          />
         ))}
       </nav>
 
@@ -275,6 +296,14 @@ export function Game({ view, myId, secret, onAsk, onGuess, onRematch, onLeave }:
         )}
       </AnimatePresence>
 
+      <div className="reaction-bar" role="group" aria-label="Reakcje">
+        {REACTIONS.map((emoji) => (
+          <button key={emoji} onClick={() => react(emoji)} disabled={reactionCooldown} aria-label={`Wyślij reakcję ${emoji}`}>
+            {emoji}
+          </button>
+        ))}
+      </div>
+
       {/* Screen readers hear every event; the visual toast is decorative. */}
       <p className="sr-only" aria-live="polite">
         {lastEntry ? describe(lastEntry, name, board) : ""}
@@ -324,7 +353,17 @@ export function Game({ view, myId, secret, onAsk, onGuess, onRematch, onLeave }:
   );
 }
 
-function PlayerTab({ player, me, active, turn, onClick, board }: { player: PlayerView; me: boolean; active: boolean; turn: boolean; onClick: () => void; board: Character[] }) {
+interface PlayerTabProps {
+  player: PlayerView;
+  me: boolean;
+  active: boolean;
+  turn: boolean;
+  onClick: () => void;
+  board: Character[];
+  reactions: ReactionBubble[];
+}
+
+function PlayerTab({ player, me, active, turn, onClick, board, reactions }: PlayerTabProps) {
   const revealed = board[player.revealedSecret];
   return (
     <button
@@ -334,6 +373,21 @@ function PlayerTab({ player, me, active, turn, onClick, board }: { player: Playe
       aria-label={`${me ? "Ty" : player.nickname}: ${player.alive ? `${player.candidates.length} twarzy` : "odpada"}${turn ? ", teraz ruch" : ""}${player.connected ? "" : ", rozłączony"}`}
     >
       <span className="mini">{revealed ? <Avatar character={revealed} /> : <span className="q">?</span>}</span>
+      <AnimatePresence>
+        {reactions.map((r) => (
+          <motion.span
+            key={r.key}
+            className="reaction-bubble"
+            aria-hidden="true"
+            initial={{ opacity: 0, y: 6, scale: 0.6 }}
+            animate={{ opacity: 1, y: -14, scale: 1.15 }}
+            exit={{ opacity: 0, y: -26 }}
+            transition={{ type: "spring", stiffness: 300, damping: 18 }}
+          >
+            {r.emoji}
+          </motion.span>
+        ))}
+      </AnimatePresence>
       <span className="who">
         {me ? "Ty" : player.bot ? `🤖 ${player.nickname}` : player.nickname}
         <small>{player.alive ? `${player.candidates.length} twarzy` : "odpada"}</small>

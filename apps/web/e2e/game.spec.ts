@@ -85,6 +85,13 @@ test("one click starts a solo game against a bot that plays its turns", async ({
   await expect(page.locator(".log")).toContainText("Robo");
 });
 
+test("reactions appear on the other player's screen", async ({ browser }) => {
+  const { host, guest } = await startTwoPlayerGame(browser);
+  await host.getByRole("button", { name: "Wyślij reakcję 😂" }).click();
+  await expect(guest.locator(".reaction-bubble")).toHaveText("😂");
+  await expect(guest.locator(".reaction-bubble")).toHaveCount(0, { timeout: 5000 });
+});
+
 test("joining an unknown room shows an error", async ({ browser }) => {
   const page = await openPlayer(browser, "Zosia");
   await page.getByLabel("Kod pokoju").fill("QQQQ");

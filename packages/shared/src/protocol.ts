@@ -8,6 +8,16 @@ export const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I/O, easy to
 
 export type Phase = "lobby" | "playing" | "finished";
 
+/** Quick reactions players can send at any time during a game. */
+export const REACTIONS = ["👍", "😂", "😮", "🤔", "😱", "🔥"] as const;
+export type Reaction = (typeof REACTIONS)[number];
+/** Minimum gap between two reactions from the same player. */
+export const REACTION_COOLDOWN_MS = 1200;
+
+export function isReaction(value: unknown): value is Reaction {
+  return typeof value === "string" && (REACTIONS as readonly string[]).includes(value);
+}
+
 export type LogEntry =
   | { kind: "ask"; actorId: string; targetId: string; questionId: string; answer: boolean }
   | { kind: "guess"; actorId: string; targetId: string; characterId: number; correct: boolean }
@@ -25,6 +35,7 @@ export type ClientMessage =
   | { type: "rematch" }
   | { type: "addBot" }
   | { type: "removeBot"; playerId: string }
+  | { type: "react"; emoji: Reaction }
   | { type: "leave" };
 
 export type JoinError = "not_found" | "started" | "full" | "invalid_session";
@@ -34,6 +45,7 @@ export type ServerMessage<State = unknown> =
   | { type: "welcome"; playerId: string; token: string }
   | { type: "state"; state: State }
   | { type: "secret"; characterId: number }
+  | { type: "reaction"; playerId: string; emoji: Reaction }
   | { type: "error"; error: JoinError };
 
 export interface CreateRoomResponse {

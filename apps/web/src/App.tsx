@@ -38,6 +38,8 @@ export function App() {
           view={view}
           myId={game.myId}
           secret={game.secret}
+          reactions={game.reactions}
+          onReact={(emoji) => game.send({ type: "react", emoji })}
           onAsk={(targetId, questionId) => game.send({ type: "ask", targetId, questionId })}
           onGuess={(targetId, characterId) => game.send({ type: "guess", targetId, characterId })}
           onRematch={() => game.send({ type: "rematch" })}
