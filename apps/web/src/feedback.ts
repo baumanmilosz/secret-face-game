@@ -36,6 +36,16 @@ export function useGameFeedback(log: LogEntry[], myId: string) {
             playSound("miss");
           }
           break;
+        case "scan":
+          playSound("yes");
+          break;
+        case "double":
+          playSound("turn");
+          break;
+        case "block":
+        case "skipped":
+          playSound("no");
+          break;
         case "win":
           if (entry.actorId === myId) {
             playSound("win");

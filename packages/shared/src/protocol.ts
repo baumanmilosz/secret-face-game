@@ -18,9 +18,16 @@ export function isReaction(value: unknown): value is Reaction {
   return typeof value === "string" && (REACTIONS as readonly string[]).includes(value);
 }
 
+export const POWERS = ["scan", "double", "block"] as const;
+export type Power = (typeof POWERS)[number];
+
 export type LogEntry =
   | { kind: "ask"; actorId: string; targetId: string; questionId: string; answer: boolean }
   | { kind: "guess"; actorId: string; targetId: string; characterId: number; correct: boolean }
+  | { kind: "scan"; actorId: string; targetId: string; trait: string; value: string | boolean }
+  | { kind: "double"; actorId: string }
+  | { kind: "block"; actorId: string; targetId: string }
+  | { kind: "skipped"; actorId: string }
   | { kind: "timeout"; actorId: string }
   | { kind: "left"; actorId: string }
   | { kind: "win"; actorId: string };
@@ -36,6 +43,9 @@ export type ClientMessage =
   | { type: "addBot" }
   | { type: "removeBot"; playerId: string }
   | { type: "react"; emoji: Reaction }
+  | { type: "scan"; targetId: string; trait: string }
+  | { type: "double" }
+  | { type: "block"; targetId: string }
   | { type: "leave" };
 
 export type JoinError = "not_found" | "started" | "full" | "invalid_session";

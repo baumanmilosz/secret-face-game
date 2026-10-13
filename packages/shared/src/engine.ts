@@ -1,8 +1,20 @@
 import { BOARD_SIZE, createRng, generateBoard, shuffle } from "./board.ts";
 import { answerQuestion, filterCandidates, getQuestion } from "./questions.ts";
 import { BOT_NAMES } from "./bot.ts";
-import { MAX_PLAYERS, MIN_PLAYERS, TURN_SECONDS, type LogEntry, type Phase } from "./protocol.ts";
-import type { Character } from "./traits.ts";
+import { MAX_PLAYERS, MIN_PLAYERS, TURN_SECONDS, type LogEntry, type Phase, type Power } from "./protocol.ts";
+import type { Character, TraitKey } from "./traits.ts";
+
+/** Traits a Scan can reveal: every trait questions are about. */
+export const SCAN_TRAITS: readonly TraitKey[] = [
+  "hairColor",
+  "hairStyle",
+  "glasses",
+  "headwear",
+  "facialHair",
+  "earrings",
+  "shirtColor",
+  "eyeColor",
+];
 
 const MAX_LOG = 100;
 
@@ -19,6 +31,10 @@ export interface PlayerState {
   candidates: number[];
   /** -1 while hidden. */
   revealedSecret: number;
+  /** One-time powers still available this game. */
+  powers: Power[];
+  /** Skips their next turn (hit by Block). */
+  blocked: boolean;
 }
 
 /** Everything every client may see. Secrets are never part of it. */
@@ -32,6 +48,8 @@ export interface PublicState {
   turnEndsAt: number;
   winnerId: string;
   log: LogEntry[];
+  /** The current player activated Double and acts once more after this action. */
+  bonusAction: boolean;
 }
 
 export type JoinResult = { ok: true } | { ok: false; reason: "started" | "full" };
@@ -55,6 +73,7 @@ export class GameEngine {
     turnEndsAt: 0,
     winnerId: "",
     log: [],
+    bonusAction: false,
   };
   private secrets = new Map<string, number>();
   private board: Character[] = [];
@@ -138,6 +157,8 @@ export class GameEngine {
       seat: this.state.players.length,
       candidates: [],
       revealedSecret: -1,
+      powers: [],
+      blocked: false,
     });
   }
 
@@ -189,11 +210,14 @@ export class GameEngine {
       player.alive = true;
       player.revealedSecret = -1;
       player.candidates = this.board.map((c) => c.id);
+      player.powers = ["scan", "double", "block"];
+      player.blocked = false;
       this.secrets.set(player.id, secrets[seat]!);
     });
     state.players.sort((a, b) => a.seat - b.seat);
     state.log = [];
     state.winnerId = "";
+    state.bonusAction = false;
     state.phase = "playing";
     this.startTurn(seats[0]!.id, now);
     return true;
@@ -207,7 +231,7 @@ export class GameEngine {
     const answer = answerQuestion(question, this.board[this.secrets.get(target.id)!]!);
     target.candidates = filterCandidates(target.candidates, this.board, question, answer);
     this.addLog({ kind: "ask", actorId: by, targetId: target.id, questionId: question.id, answer });
-    this.nextTurn(now);
+    this.endAction(now);
     return true;
   }
 
@@ -226,7 +250,42 @@ export class GameEngine {
     } else {
       target.candidates = target.candidates.filter((c) => c !== id);
     }
-    this.nextTurn(now);
+    this.endAction(now);
+    return true;
+  }
+
+  // ---- powers (each once per game) ----
+
+  /** Reveals the exact value of one trait of the target's secret. Uses the action. */
+  scan(by: string, targetId: unknown, trait: unknown, now: number): boolean {
+    const target = this.validateAction(by, targetId);
+    if (!target || !SCAN_TRAITS.includes(trait as TraitKey) || !this.consumePower(by, "scan")) return false;
+    const key = trait as TraitKey;
+    const value = this.board[this.secrets.get(target.id)!]![key];
+    target.candidates = target.candidates.filter((id) => this.board[id]![key] === value);
+    this.addLog({ kind: "scan", actorId: by, targetId: target.id, trait: key, value });
+    this.endAction(now);
+    return true;
+  }
+
+  /** Grants one extra action this turn. Free: does not use the action. */
+  double(by: string, now: number): boolean {
+    const { state } = this;
+    if (state.phase !== "playing" || state.turnPlayerId !== by || state.bonusAction) return false;
+    if (!this.consumePower(by, "double")) return false;
+    state.bonusAction = true;
+    this.addLog({ kind: "double", actorId: by });
+    this.startTurn(by, now);
+    return true;
+  }
+
+  /** The target skips their next turn. Free: does not use the action. */
+  block(by: string, targetId: unknown, now: number): boolean {
+    const target = this.validateAction(by, targetId);
+    if (!target || target.blocked || !this.consumePower(by, "block")) return false;
+    target.blocked = true;
+    this.addLog({ kind: "block", actorId: by, targetId: target.id });
+    this.startTurn(by, now);
     return true;
   }
 
@@ -235,6 +294,7 @@ export class GameEngine {
     const { state } = this;
     if (state.phase !== "playing" || now < state.turnEndsAt) return false;
     this.addLog({ kind: "timeout", actorId: state.turnPlayerId });
+    state.bonusAction = false;
     this.nextTurn(now);
     return true;
   }
@@ -247,7 +307,10 @@ export class GameEngine {
       player.alive = true;
       player.revealedSecret = -1;
       player.candidates = [];
+      player.powers = [];
+      player.blocked = false;
     }
+    state.bonusAction = false;
     this.secrets.clear();
     state.phase = "lobby";
     state.turnPlayerId = "";
@@ -267,6 +330,24 @@ export class GameEngine {
     return target?.alive ? target : undefined;
   }
 
+  private consumePower(by: string, power: Power): boolean {
+    const player = this.player(by);
+    if (!player?.powers.includes(power)) return false;
+    player.powers = player.powers.filter((p) => p !== power);
+    return true;
+  }
+
+  /** After an action: use up a Double bonus, or pass the turn. */
+  private endAction(now: number) {
+    if (this.state.phase !== "playing") return;
+    if (this.state.bonusAction) {
+      this.state.bonusAction = false;
+      this.startTurn(this.state.turnPlayerId, now);
+      return;
+    }
+    this.nextTurn(now);
+  }
+
   private startTurn(playerId: string, now: number) {
     this.state.turnPlayerId = playerId;
     this.state.turnEndsAt = now + TURN_SECONDS * 1000;
@@ -276,9 +357,20 @@ export class GameEngine {
     if (this.state.phase !== "playing") return;
     const alive = this.state.players.filter((p) => p.alive).sort((a, b) => a.seat - b.seat);
     if (alive.length === 0) return;
-    const currentSeat = this.player(this.state.turnPlayerId)?.seat ?? -1;
-    const next = alive.find((p) => p.seat > currentSeat) ?? alive[0]!;
-    this.startTurn(next.id, now);
+    this.state.bonusAction = false;
+    let seat = this.player(this.state.turnPlayerId)?.seat ?? -1;
+    // Walk the seats; a blocked player loses this turn and the block wears off.
+    for (let step = 0; step <= alive.length; step++) {
+      const next = alive.find((p) => p.seat > seat) ?? alive[0]!;
+      if (!next.blocked || step === alive.length) {
+        next.blocked = false;
+        this.startTurn(next.id, now);
+        return;
+      }
+      next.blocked = false;
+      this.addLog({ kind: "skipped", actorId: next.id });
+      seat = next.seat;
+    }
   }
 
   private eliminate(player: PlayerState) {

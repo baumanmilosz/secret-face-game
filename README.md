@@ -20,6 +20,7 @@ Real-time multiplayer deduction game for the browser, built for phones. 2–6 pl
 - **Server-authoritative rules:** turns, 60 s timer, questions answered by the server, guesses, elimination, rematch.
 - **Secrets never leave the server** until a player is eliminated or the game ends; each player receives only their own.
 - **Public deduction:** every player's remaining candidates are visible to all, with animated card flips.
+- **Powers, once per game:** 🔍 Scan reveals the exact value of one trait, ⏩ Double gives an extra action, ⛔ Block makes an opponent skip their next turn.
 - **Question hints:** each question shows how many faces would remain for YES / NO; questions with a known answer are disabled.
 - **Procedural SVG avatars** generated from traits, on a seeded, balanced board (every question splits the board).
 - **Resilient sessions:** reload the page or let the phone sleep and you rejoin the same seat (30 s grace period).
@@ -106,10 +107,11 @@ pnpm --filter @secret-face/web e2e   # first run: pnpm --filter @secret-face/web
 ```
 
 - `packages/shared`: board generation is deterministic, unique and balanced; filtering never drops the true secret; engine rules for joining, turns, asks, wrong and correct guesses, timeouts, leaving, winning and rematch.
+- `packages/shared` (powers): scan filters to the revealed value and uses the action, each power works once and only on your turn, double grants exactly one extra action, block skips exactly one turn (also with three players), timeouts drop an unused bonus, rematch restores powers.
 - `packages/shared` (bot): entropy maths, bot management rules, bots always pick a maximally informative question, and games with every seat on the bot strategy always finish.
 - `apps/worker`: starts the real Worker with `wrangler dev` and plays full games over WebSockets: room creation, unknown rooms, late joins rejected, reconnect with a session token, forged tokens rejected, no secret leaks, a bot taking its own turn.
-- `apps/web` (Playwright e2e, in CI): full two-player game with rematch, ask + reload resume, one-click solo game with a bot, reactions, installability (manifest, icons, service worker), unknown room error.
+- `apps/web` (Playwright e2e, in CI): full two-player game with rematch, ask + reload resume, one-click solo game with a bot, reactions, block and scan powers, installability (manifest, icons, service worker), unknown room error.
 
 ## Roadmap
 
-See [docs/PLAN.md](docs/PLAN.md): Expo mobile client sharing the game core, powers, entropy-based bot, voice questions.
+See [docs/PLAN.md](docs/PLAN.md): Expo mobile client sharing the game core, themed boards, rankings.

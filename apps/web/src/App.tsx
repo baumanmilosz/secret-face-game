@@ -42,6 +42,9 @@ export function App() {
           onReact={(emoji) => game.send({ type: "react", emoji })}
           onAsk={(targetId, questionId) => game.send({ type: "ask", targetId, questionId })}
           onGuess={(targetId, characterId) => game.send({ type: "guess", targetId, characterId })}
+          onScan={(targetId, trait) => game.send({ type: "scan", targetId, trait })}
+          onDouble={() => game.send({ type: "double" })}
+          onBlock={(targetId) => game.send({ type: "block", targetId })}
           onRematch={() => game.send({ type: "rematch" })}
           onLeave={game.leave}
         />
