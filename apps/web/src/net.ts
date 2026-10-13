@@ -1,4 +1,4 @@
-import type { ClientMessage, CreateRoomResponse, JoinError, PublicState, ServerMessage } from "@secret-face/shared";
+import type { ClientMessage, CreateRoomResponse, JoinError, PublicState, Reaction, ServerMessage } from "@secret-face/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type GameView = PublicState;
@@ -7,6 +7,14 @@ export type { PlayerState as PlayerView } from "@secret-face/shared";
 /** Same origin by default; in dev Vite proxies /api to the local Worker. */
 const API_BASE = (import.meta.env.VITE_SERVER_URL ?? location.origin).replace(/\/$/, "");
 const SESSION_KEY = "secret-face:session";
+const REACTION_VISIBLE_MS = 2500;
+
+export interface ReactionBubble {
+  key: number;
+  playerId: string;
+  emoji: Reaction;
+}
+
 const RECONNECT_DELAYS = [500, 1000, 2000, 3000, 5000, 5000, 5000, 5000];
 
 interface StoredSession {
@@ -54,6 +62,8 @@ export function useGame() {
   const [error, setError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
+  const [reactions, setReactions] = useState<ReactionBubble[]>([]);
+  const reactionKey = useRef(0);
 
   const socket = useRef<WebSocket | null>(null);
   const session = useRef<StoredSession | null>(null);
@@ -107,6 +117,12 @@ export function useGame() {
           case "secret":
             setSecret(message.characterId);
             break;
+          case "reaction": {
+            const bubble = { key: ++reactionKey.current, playerId: message.playerId, emoji: message.emoji };
+            setReactions((current) => [...current, bubble]);
+            setTimeout(() => setReactions((current) => current.filter((r) => r.key !== bubble.key)), REACTION_VISIBLE_MS);
+            break;
+          }
           case "error":
             leaving.current = true;
             reset(ERROR_TEXT[message.error]);
@@ -178,5 +194,5 @@ export function useGame() {
     reset(null);
   };
 
-  return { code, view, myId, secret, error, connecting, reconnecting, create, join, leave, send };
+  return { code, view, myId, secret, reactions, error, connecting, reconnecting, create, join, leave, send };
 }

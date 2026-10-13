@@ -5,7 +5,9 @@ import {
   chooseBotMove,
   generateBoard,
   type Character,
+  REACTION_COOLDOWN_MS,
   RECONNECT_SECONDS,
+  isReaction,
   type ClientMessage,
   type JoinError,
   type PublicState,
@@ -24,6 +26,7 @@ const RESERVATION_MS = 5 * 60_000;
 
 interface Session {
   token: string;
+  lastReactionAt?: number;
   socket?: WebSocket;
   dropTimer?: ReturnType<typeof setTimeout>;
 }
@@ -118,6 +121,9 @@ export class GameRoom extends DurableObject<Env> {
       case "removeBot":
         changed = this.engine.removeBot(playerId, message.playerId);
         break;
+      case "react":
+        this.handleReaction(playerId, message.emoji, now);
+        return;
       case "leave":
         this.removePlayer(playerId);
         ws.close(1000, "left");
@@ -177,6 +183,22 @@ export class GameRoom extends DurableObject<Env> {
     const secret = this.engine.secretOf(id);
     if (secret !== undefined) this.sendTo(ws, { type: "secret", characterId: secret });
     this.broadcast();
+  }
+
+  /** Reactions are ephemeral: relayed to everyone, never stored in game state. */
+  private handleReaction(playerId: string, emoji: unknown, now: number) {
+    const session = this.sessions.get(playerId);
+    if (!session || !isReaction(emoji) || this.engine.phase === "lobby") return;
+    if (session.lastReactionAt !== undefined && now - session.lastReactionAt < REACTION_COOLDOWN_MS) return;
+    session.lastReactionAt = now;
+    const message = JSON.stringify({ type: "reaction", playerId, emoji } satisfies ServerMessage<PublicState>);
+    for (const other of this.sessions.values()) {
+      try {
+        other.socket?.send(message);
+      } catch {
+        // closing socket
+      }
+    }
   }
 
   private removePlayer(playerId: string) {

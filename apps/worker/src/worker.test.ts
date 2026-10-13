@@ -51,6 +51,7 @@ class TestClient {
   playerId?: string;
   token?: string;
   errors: string[] = [];
+  reactions: { playerId: string; emoji: string }[] = [];
   received: string[] = [];
   private opened: Promise<void>;
 
@@ -70,6 +71,7 @@ class TestClient {
         this.token = message.token;
       }
       if (message.type === "error") this.errors.push(message.error);
+      if (message.type === "reaction") this.reactions.push({ playerId: message.playerId, emoji: message.emoji });
     });
   }
 
@@ -175,6 +177,26 @@ describe("worker", () => {
     if (botMove.kind === "ask") expect(botMove.targetId).toBe(human.playerId);
     await until(() => human.state!.turnPlayerId === human.playerId);
     human.close();
+  }, 20_000);
+
+  it("relays valid reactions to everyone, with a cooldown", async () => {
+    const code = await createRoom();
+    const a = await joined(code, "A");
+    const b = await joined(code, "B");
+    await until(() => a.state?.players.length === 2);
+
+    await a.send({ type: "react", emoji: "🔥" }); // ignored in the lobby
+    await a.send({ type: "start" });
+    await until(() => a.state?.phase === "playing");
+
+    await a.send({ type: "react", emoji: "😂" });
+    await a.send({ type: "react", emoji: "😮" }); // inside the cooldown, dropped
+    await a.send({ type: "react", emoji: "💩" }); // not an allowed reaction
+    await until(() => b.reactions.length > 0);
+    await wait(300);
+    expect(b.reactions).toEqual([{ playerId: a.playerId, emoji: "😂" }]);
+    expect(a.reactions).toEqual([{ playerId: a.playerId, emoji: "😂" }]);
+    [a, b].forEach((c) => c.close());
   }, 20_000);
 
   it("resumes a session after a dropped connection", async () => {
