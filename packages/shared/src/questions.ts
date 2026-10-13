@@ -55,6 +55,22 @@ export function answerQuestion(question: Question, character: Character): boolea
   return character[question.trait] === question.value;
 }
 
+/** How a question would split the candidates: `yes` match it, `no` do not. */
+export function splitCandidates(
+  candidates: readonly number[],
+  board: readonly Character[],
+  question: Question,
+): { yes: number; no: number } {
+  let yes = 0;
+  for (const id of candidates) if (answerQuestion(question, board[id]!)) yes++;
+  return { yes, no: candidates.length - yes };
+}
+
+/** A question is useful only if both answers are still possible. */
+export function isUseful(split: { yes: number; no: number }): boolean {
+  return split.yes > 0 && split.no > 0;
+}
+
 /** Candidates that stay possible after the given answer. */
 export function filterCandidates(
   candidates: readonly number[],

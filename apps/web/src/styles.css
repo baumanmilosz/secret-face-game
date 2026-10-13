@@ -395,6 +395,10 @@ input:focus {
   opacity: 0.55;
 }
 
+.player-tab.offline {
+  border-style: dashed;
+}
+
 .player-tab .mini {
   width: 32px;
   height: 32px;
@@ -579,6 +583,10 @@ input:focus {
 }
 
 .question {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   text-align: left;
   padding: 12px 14px;
   border-radius: 12px;
@@ -587,8 +595,34 @@ input:focus {
   font-weight: 500;
 }
 
-.question:active {
+.question:not(:disabled):active {
   border-color: var(--accent);
+}
+
+.question:disabled {
+  opacity: 0.4;
+}
+
+.question .split {
+  flex: 0 0 auto;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  background: var(--ink-2);
+  border-radius: 99px;
+  padding: 3px 8px;
+}
+
+.split-legend {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.chip.spent:not(.on) {
+  opacity: 0.45;
+  text-decoration: line-through;
 }
 
 .guess-bar {

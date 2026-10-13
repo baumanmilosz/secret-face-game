@@ -1,4 +1,12 @@
-import { QUESTIONS, generateBoard, getQuestion, type Character, type LogEntry } from "@secret-face/shared";
+import {
+  QUESTIONS,
+  generateBoard,
+  getQuestion,
+  isUseful,
+  splitCandidates,
+  type Character,
+  type LogEntry,
+} from "@secret-face/shared";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import type { GameView, PlayerView } from "../net.ts";
@@ -66,6 +74,40 @@ export function Game({ view, myId, secret, onAsk, onGuess, onRematch, onLeave }:
   }, [selected.alive, view.phase, opponents]);
 
   useEffect(() => setPendingGuess(null), [view.turnPlayerId, selectedId, mode]);
+
+  // Signal the start of my turn: focus an opponent, vibrate, mark the tab title.
+  useEffect(() => {
+    if (!myTurn) {
+      document.title = "Tajna Twarz";
+      return;
+    }
+    setMode("ask");
+    setSelectedId((current) => {
+      const target = byId.get(current);
+      return target && target.id !== myId && target.alive ? current : opponents.find((p) => p.alive)?.id ?? current;
+    });
+    try {
+      navigator.vibrate?.(150);
+    } catch {
+      // Vibration is unsupported on many devices.
+    }
+    document.title = "● Twój ruch · Tajna Twarz";
+    // Runs only when the turn changes, not on every state patch.
+  }, [myTurn, view.turnPlayerId]);
+
+  // Toast fades after a few seconds so it never hides the board for long.
+  const [toastVisible, setToastVisible] = useState(false);
+  useEffect(() => {
+    if (view.log.length === 0) return;
+    setToastVisible(true);
+    const id = setTimeout(() => setToastVisible(false), 4000);
+    return () => clearTimeout(id);
+  }, [view.log.length]);
+
+  const questionSplits = useMemo(
+    () => new Map(QUESTIONS.map((q) => [q.id, splitCandidates(selected.candidates, board, q)])),
+    [selected.candidates, board],
+  );
 
   const lastEntry = view.log.at(-1);
   const candidates = new Set(selected.candidates);
@@ -150,19 +192,36 @@ export function Game({ view, myId, secret, onAsk, onGuess, onRematch, onLeave }:
               {mode === "ask" ? (
                 <>
                   <div className="chips">
-                    {GROUPS.map((g) => (
-                      <button key={g} className={`chip ${g === group ? "on" : ""}`} onClick={() => setGroup(g)}>
-                        {g}
-                      </button>
-                    ))}
+                    {GROUPS.map((g) => {
+                      const useful = QUESTIONS.some((q) => q.group === g && isUseful(questionSplits.get(q.id)!));
+                      return (
+                        <button key={g} className={`chip ${g === group ? "on" : ""} ${useful ? "" : "spent"}`} onClick={() => setGroup(g)}>
+                          {g}
+                        </button>
+                      );
+                    })}
                   </div>
                   <div className="questions">
-                    {QUESTIONS.filter((q) => q.group === group).map((q) => (
-                      <button key={q.id} className="question" onClick={() => onAsk(selected.id, q.id)}>
-                        {q.label}
-                      </button>
-                    ))}
+                    {QUESTIONS.filter((q) => q.group === group).map((q) => {
+                      const split = questionSplits.get(q.id)!;
+                      const useful = isUseful(split);
+                      return (
+                        <button
+                          key={q.id}
+                          className="question"
+                          disabled={!useful}
+                          onClick={() => onAsk(selected.id, q.id)}
+                          title={useful ? undefined : "Odpowiedź jest już znana"}
+                        >
+                          <span>{q.label}</span>
+                          <span className="split" aria-label={`tak ${split.yes}, nie ${split.no}`}>
+                            {useful ? `${split.yes} / ${split.no}` : "znane"}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
+                  <p className="split-legend">Liczby: ile twarzy zostanie przy odpowiedzi TAK / NIE.</p>
                 </>
               ) : (
                 <div className="guess-bar">
@@ -182,7 +241,7 @@ export function Game({ view, myId, secret, onAsk, onGuess, onRematch, onLeave }:
       )}
 
       <AnimatePresence mode="popLayout">
-        {lastEntry && (
+        {lastEntry && toastVisible && (
           <motion.div
             key={view.log.length}
             className={`toast ${lastEntry.kind === "ask" ? (lastEntry.answer ? "yes" : "no") : lastEntry.kind === "guess" && lastEntry.correct ? "yes" : ""}`}

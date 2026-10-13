@@ -30,6 +30,10 @@ secret-face/
 - **Shared logic** is used by the server now and by the bot and hint system later.
 - Reconnect: 30 s grace period during a game; after that the player is treated as eliminated.
 
+## Status
+
+- MVP done: rules above, tests, CI, single-origin dev setup, question hints.
+
 ## Phases
 
 1. **MVP (now)** — rules above, local dev with one command, tests for game core and a simulated multi-client game.
