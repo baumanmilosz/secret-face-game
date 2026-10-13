@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/baumanmilosz/secret-face-game/actions/workflows/ci.yml/badge.svg)](https://github.com/baumanmilosz/secret-face-game/actions/workflows/ci.yml)
 
+**▶ Play: [secret-face.mimidev.workers.dev](https://secret-face.mimidev.workers.dev)**
+
 Real-time multiplayer deduction game for the browser, built for phones. 2–6 players each get a secret face from a shared board of 24 procedurally generated characters. Ask other players about traits, watch their boards narrow down, and guess their secret before they guess yours. Last undiscovered face wins.
 
 <p>
