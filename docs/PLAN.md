@@ -34,13 +34,13 @@ secret-face/
 
 - MVP done: rules above, tests, CI, single-origin dev setup, question hints.
 - Moved from a Node/Colyseus server to Cloudflare Workers + Durable Objects for free, always-on hosting.
-- Added: sounds and effects, accessibility, Playwright e2e in CI, solo mode with entropy-based bots, emoji reactions, PWA, powers.
+- Added: sounds and effects, accessibility, Playwright e2e in CI, solo mode with entropy-based bots, emoji reactions, PWA, powers, six themed boards.
 
 ## Phases
 
 1. **MVP (now)** — rules above, local dev with one command, tests for game core and a simulated multi-client game.
 2. **Mobile** — Expo client sharing `packages/shared`, playing in the same rooms as the web.
-3. **Themed boards** — animals, monsters, robots: new trait sets and art.
+3. **Compound questions** — combine two traits with AND / OR.
 4. **Rankings** — match history and ratings stored in the room's SQLite or a separate Durable Object.
 5. **Later** — custom boards, teams, bots that use powers.
 

@@ -10,7 +10,7 @@ function started(players = ["a", "b"]) {
   engine.start("a", T0);
   const actor = engine.turnPlayerId;
   const others = players.filter((p) => p !== actor);
-  return { engine, actor, other: others[0]!, others, board: generateBoard(engine.publicState().seed) };
+  return { engine, actor, other: others[0]!, others, board: generateBoard(engine.publicState().seed, "people") };
 }
 
 const player = (engine: GameEngine, id: string) => engine.publicState().players.find((p) => p.id === id)!;
@@ -27,8 +27,8 @@ describe("powers", () => {
     expect(engine.scan(actor, other, "hairColor", T0)).toBe(true);
     const candidates = player(engine, other).candidates;
     expect(candidates).toContain(secret.id);
-    expect(candidates.every((id) => board[id]!.hairColor === secret.hairColor)).toBe(true);
-    expect(engine.publicState().log.at(-1)).toEqual({ kind: "scan", actorId: actor, targetId: other, trait: "hairColor", value: secret.hairColor });
+    expect(candidates.every((id) => board[id]!.traits.hairColor === secret.traits.hairColor)).toBe(true);
+    expect(engine.publicState().log.at(-1)).toEqual({ kind: "scan", actorId: actor, targetId: other, trait: "hairColor", value: secret.traits.hairColor });
     expect(engine.turnPlayerId).toBe(other);
     expect(player(engine, actor).powers).toEqual(["double", "block"]);
   });
@@ -39,7 +39,7 @@ describe("powers", () => {
     expect(engine.scan(actor, other, "secretSauce", T0)).toBe(false); // unknown trait
     expect(engine.scan(actor, other, "glasses", T0)).toBe(true);
     // Back to the actor's turn, scan is gone.
-    engine.ask(other, actor, "glasses:true", T0);
+    engine.ask(other, actor, "glasses:yes", T0);
     expect(engine.scan(actor, other, "eyeColor", T0)).toBe(false);
   });
 
@@ -48,11 +48,11 @@ describe("powers", () => {
     expect(engine.double(actor, T0 + 10_000)).toBe(true);
     expect(engine.publicState().bonusAction).toBe(true);
     expect(engine.double(actor, T0)).toBe(false); // already used
-    engine.ask(actor, other, "glasses:true", T0 + 20_000);
+    engine.ask(actor, other, "glasses:yes", T0 + 20_000);
     expect(engine.turnPlayerId).toBe(actor);
     expect(engine.publicState().bonusAction).toBe(false);
     expect(engine.turnEndsAt).toBe(T0 + 20_000 + 60_000);
-    engine.ask(actor, other, "earrings:true", T0 + 30_000);
+    engine.ask(actor, other, "earrings:yes", T0 + 30_000);
     expect(engine.turnPlayerId).toBe(other);
   });
 
@@ -60,11 +60,11 @@ describe("powers", () => {
     const { engine, actor, other } = started();
     expect(engine.block(actor, other, T0)).toBe(true);
     expect(engine.turnPlayerId).toBe(actor); // block does not use the action
-    engine.ask(actor, other, "glasses:true", T0);
+    engine.ask(actor, other, "glasses:yes", T0);
     expect(engine.turnPlayerId).toBe(actor); // other was skipped
     expect(engine.publicState().log.at(-1)).toEqual({ kind: "skipped", actorId: other });
     expect(player(engine, other).blocked).toBe(false);
-    engine.ask(actor, other, "earrings:true", T0);
+    engine.ask(actor, other, "earrings:yes", T0);
     expect(engine.turnPlayerId).toBe(other);
   });
 
@@ -75,7 +75,7 @@ describe("powers", () => {
     const afterThat = seats[(seats.indexOf(actor) + 2) % 3]!;
     expect(others).toContain(nextSeat);
     engine.block(actor, nextSeat, T0);
-    engine.ask(actor, nextSeat, "glasses:true", T0);
+    engine.ask(actor, nextSeat, "glasses:yes", T0);
     expect(engine.turnPlayerId).toBe(afterThat);
   });
 

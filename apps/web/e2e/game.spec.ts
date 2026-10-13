@@ -107,11 +107,31 @@ test("powers: block skips the opponent's turn and scan reveals a trait", async (
   await expect(actor.locator(".turn.mine")).toBeVisible();
 
   await actor.getByRole("tab", { name: /Moce/ }).click();
-  await actor.getByRole("button", { name: "Kolor włosów" }).click();
+  // Any trait whose value is still unknown (known ones are disabled).
+  await actor.locator(".power .chip:not([disabled])").first().click();
   await expect(other.locator(".turn.mine")).toBeVisible();
   await other.locator(".log summary").click();
-  await expect(other.locator(".log")).toContainText("Kolor włosów");
+  await expect(other.locator(".log")).toContainText("skanuje");
   await expect(other.locator(".log")).toContainText("traci turę");
+});
+
+test("the host picks a theme and everyone plays on that board", async ({ browser }) => {
+  const host = await openPlayer(browser, "Ania");
+  const code = await createRoom(host);
+  const guest = await openPlayer(browser, "Bartek", `/?room=${code}`);
+  await guest.getByRole("button", { name: "Dołącz", exact: true }).click();
+  await expect(host.locator(".player-list")).toContainText("Bartek");
+
+  await host.getByRole("radio", { name: /Roboty/ }).click();
+  await expect(guest.locator(".theme-card")).toContainText("Roboty"); // guests see the choice
+  await host.getByRole("button", { name: "Zaczynamy" }).click();
+
+  const [actor] = (await isMyTurn(host)) ? [host] : [guest];
+  await actor.locator(".chip", { hasText: "Antena" }).click();
+  await expect(actor.locator(".question", { hasText: "Czy ma antenę?" })).toBeVisible();
+  await actor.locator(".question", { hasText: "Czy ma antenę?" }).click();
+  await actor.locator(".log summary").click();
+  await expect(actor.locator(".log")).toContainText("Czy ma antenę?");
 });
 
 test("is installable: manifest, icons and an active service worker", async ({ page, request }) => {

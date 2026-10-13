@@ -3,6 +3,7 @@ import { createRng, generateBoard } from "./board.ts";
 import { BOT_NAMES, chooseBotMove, splitEntropy } from "./bot.ts";
 import { GameEngine, type PublicState } from "./engine.ts";
 import { MAX_PLAYERS } from "./protocol.ts";
+import { THEMES } from "./themes/index.ts";
 import { getQuestion, splitCandidates } from "./questions.ts";
 
 describe("splitEntropy", () => {
@@ -42,7 +43,7 @@ describe("chooseBotMove", () => {
     engine.join("h", "Host");
     const bot = engine.addBot("h")!;
     engine.start("h", 0);
-    return { engine, bot, board: generateBoard(engine.publicState().seed) };
+    return { engine, bot, board: generateBoard(engine.publicState().seed, "people") };
   }
 
   it("asks the most informative question about an opponent", () => {
@@ -52,9 +53,9 @@ describe("chooseBotMove", () => {
     if (move.type !== "ask") return;
     expect(move.targetId).toBe("h");
     const candidates = engine.publicState().players.find((p) => p.id === "h")!.candidates;
-    const chosen = splitCandidates(candidates, board, getQuestion(move.questionId)!);
-    const best = Math.max(...["glasses:true", "earrings:true", "hairStyle:short", "shirtColor:red"].map((id) => {
-      const s = splitCandidates(candidates, board, getQuestion(id)!);
+    const chosen = splitCandidates(candidates, board, getQuestion("people", move.questionId)!);
+    const best = Math.max(...["glasses:yes", "earrings:yes", "hairStyle:short", "shirtColor:red"].map((id) => {
+      const s = splitCandidates(candidates, board, getQuestion("people", id)!);
       return splitEntropy(s.yes, s.no);
     }));
     expect(splitEntropy(chosen.yes, chosen.no)).toBeGreaterThanOrEqual(best - 1e-9);
@@ -74,7 +75,7 @@ describe("chooseBotMove", () => {
       game.join("h", "Host");
       for (let i = 0; i < 3; i++) game.addBot("h");
       game.start("h", 0);
-      const board = generateBoard(game.publicState().seed);
+      const board = generateBoard(game.publicState().seed, "people");
       let turns = 0;
       while (game.phase === "playing" && turns++ < 400) {
         const actor = game.turnPlayerId;
@@ -86,6 +87,29 @@ describe("chooseBotMove", () => {
         expect(ok).toBe(true);
       }
       expect(game.phase).toBe("finished");
+    }
+  });
+
+  it("bots finish games in every theme", () => {
+    for (const theme of THEMES) {
+      for (let seed = 1; seed <= 8; seed++) {
+        const rng = createRng(seed * 31);
+        const game = new GameEngine(rng);
+        game.join("h", "Host");
+        game.addBot("h");
+        game.addBot("h");
+        game.setTheme("h", theme.id);
+        game.start("h", 0);
+        const board = generateBoard(game.publicState().seed, theme.id);
+        let turns = 0;
+        while (game.phase === "playing" && turns++ < 400) {
+          const actor = game.turnPlayerId;
+          const move = chooseBotMove(game.publicState(), board, actor, rng)!;
+          if (move.type === "ask") expect(game.ask(actor, move.targetId, move.questionId, turns)).toBe(true);
+          else expect(game.guess(actor, move.targetId, move.characterId, turns)).toBe(true);
+        }
+        expect(game.phase).toBe("finished");
+      }
     }
   });
 });

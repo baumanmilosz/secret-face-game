@@ -1,25 +1,9 @@
-import { QUESTIONS, answerQuestion } from "./questions.ts";
-import {
-  EYE_COLORS,
-  FACIAL_HAIR,
-  HAIR_COLORS,
-  HAIR_STYLES,
-  SHIRT_COLORS,
-  SKIN_TONES,
-  type Character,
-  type Traits,
-} from "./traits.ts";
+import { answerQuestion, questionsFor } from "./questions.ts";
+import { getTheme, type Character, type ThemeDef, type TraitDef, type TraitValues } from "./themes/index.ts";
 
 export const BOARD_SIZE = 24;
 /** Every question must match at least this many characters, and miss at least this many. */
 const MIN_SPLIT = 2;
-
-const NAMES = [
-  "Ada", "Bartek", "Celina", "Darek", "Ewa", "Filip", "Gosia", "Henryk", "Iga", "Jacek",
-  "Kasia", "Leon", "Magda", "Norbert", "Ola", "Paweł", "Roksana", "Szymon", "Tola", "Urszula",
-  "Wiktor", "Zuza", "Adam", "Bogna", "Czarek", "Dominika", "Emil", "Felicja", "Gustaw", "Hania",
-  "Igor", "Julia", "Kuba", "Lena", "Marek", "Nina", "Oskar", "Patrycja", "Radek", "Sara",
-];
 
 /** Small deterministic PRNG so a board can be rebuilt from its seed. */
 export function createRng(seed: number): () => number {
@@ -46,47 +30,53 @@ export function shuffle<T>(rng: () => number, items: readonly T[]): T[] {
   return result;
 }
 
-function randomTraits(rng: () => number): Traits {
-  const hairStyle = rng() < 0.12 ? "bald" : pick(rng, HAIR_STYLES.filter((s) => s !== "bald"));
-  return {
-    hairColor: pick(rng, HAIR_COLORS),
-    hairStyle,
-    glasses: rng() < 0.35,
-    // A hat would hide baldness, so bald characters never wear one.
-    headwear: hairStyle === "bald" ? "none" : rng() < 0.6 ? "none" : pick(rng, ["cap", "beanie"] as const),
-    facialHair: rng() < 0.55 ? "none" : pick(rng, FACIAL_HAIR.filter((f) => f !== "none")),
-    earrings: rng() < 0.3,
-    shirtColor: pick(rng, SHIRT_COLORS),
-    eyeColor: pick(rng, EYE_COLORS),
-  };
+function pickWeighted(rng: () => number, trait: TraitDef): string {
+  const total = trait.values.reduce((sum, v) => sum + (v.weight ?? 1), 0);
+  let roll = rng() * total;
+  for (const value of trait.values) {
+    roll -= value.weight ?? 1;
+    if (roll < 0) return value.id;
+  }
+  return trait.values.at(-1)!.id;
 }
 
-const traitsKey = (t: Traits) => JSON.stringify(t);
+function randomTraits(rng: () => number, theme: ThemeDef): TraitValues {
+  for (;;) {
+    const traits: TraitValues = {};
+    for (const trait of theme.traits) traits[trait.key] = pickWeighted(rng, trait);
+    if (theme.isValid?.(traits) ?? true) return traits;
+  }
+}
 
-export function isBalanced(board: readonly Character[]): boolean {
-  return QUESTIONS.every((question) => {
+export function isBalanced(board: readonly Character[], themeId: string): boolean {
+  return questionsFor(themeId).every((question) => {
     const matches = board.filter((c) => answerQuestion(question, c)).length;
     return matches >= MIN_SPLIT && board.length - matches >= MIN_SPLIT;
   });
 }
 
-/** Generates a board of unique characters where every question is meaningful. */
-export function generateBoard(seed: number, size = BOARD_SIZE): Character[] {
+/** Generates a board of unique characters where every question of the theme is meaningful. */
+export function generateBoard(seed: number, themeId: string, size = BOARD_SIZE): Character[] {
+  const theme = getTheme(themeId);
   const rng = createRng(seed);
-  for (let attempt = 0; attempt < 500; attempt++) {
+  for (let attempt = 0; attempt < 1000; attempt++) {
     const seen = new Set<string>();
-    const traits: Traits[] = [];
-    while (traits.length < size) {
-      const t = randomTraits(rng);
-      const key = traitsKey(t);
+    const all: TraitValues[] = [];
+    while (all.length < size) {
+      const traits = randomTraits(rng, theme);
+      const key = JSON.stringify(traits);
       if (!seen.has(key)) {
         seen.add(key);
-        traits.push(t);
+        all.push(traits);
       }
     }
-    const names = shuffle(rng, NAMES).slice(0, size);
-    const board = traits.map((t, id) => ({ ...t, id, name: names[id]!, skinTone: pick(rng, SKIN_TONES) }));
-    if (isBalanced(board)) return board;
+    const names = shuffle(rng, theme.names).slice(0, size);
+    const board = all.map((traits, id) => {
+      const look: Record<string, string> = {};
+      for (const [key, options] of Object.entries(theme.look ?? {})) look[key] = pick(rng, options);
+      return { id, name: names[id]!, traits, look };
+    });
+    if (isBalanced(board, themeId)) return board;
   }
-  throw new Error(`Could not generate a balanced board for seed ${seed}`);
+  throw new Error(`Could not generate a balanced ${themeId} board for seed ${seed}`);
 }

@@ -1,9 +1,7 @@
 import {
-  QUESTIONS,
-  SCAN_TRAITS,
-  TRAIT_LABELS,
-  traitValueLabel,
-  type TraitKey,
+  getTheme,
+  questionsFor,
+  traitLabels,
   REACTIONS,
   REACTION_COOLDOWN_MS,
   type Reaction,
@@ -29,14 +27,13 @@ interface Props {
   onReact: (emoji: Reaction) => void;
   onAsk: (targetId: string, questionId: string) => void;
   onGuess: (targetId: string, characterId: number) => void;
-  onScan: (targetId: string, trait: TraitKey) => void;
+  onScan: (targetId: string, trait: string) => void;
   onDouble: () => void;
   onBlock: (targetId: string) => void;
   onRematch: () => void;
   onLeave: () => void;
 }
 
-const GROUPS = [...new Set(QUESTIONS.map((q) => q.group))];
 
 function useNow(interval = 250) {
   const [now, setNow] = useState(Date.now());
@@ -47,14 +44,17 @@ function useNow(interval = 250) {
   return now;
 }
 
-function describe(entry: LogEntry, name: (id: string) => string, board: Character[]): string {
+function describe(entry: LogEntry, name: (id: string) => string, board: Character[], themeId: string): string {
   switch (entry.kind) {
     case "ask":
-      return `${name(entry.actorId)} → ${name(entry.targetId)}: ${getQuestion(entry.questionId)?.label ?? "?"} ${entry.answer ? "TAK" : "NIE"}`;
+      return `${name(entry.actorId)} → ${name(entry.targetId)}: ${getQuestion(themeId, entry.questionId)?.label ?? "?"} ${entry.answer ? "TAK" : "NIE"}`;
     case "guess":
       return `${name(entry.actorId)} zgaduje, że ${name(entry.targetId)} to ${board[entry.characterId]?.name}: ${entry.correct ? "TRAFIONE!" : "pudło"}`;
     case "scan":
-      return `${name(entry.actorId)} skanuje ${name(entry.targetId)}: ${TRAIT_LABELS[entry.trait as TraitKey] ?? entry.trait} — ${traitValueLabel(entry.trait, entry.value)}`;
+    {
+      const labels = traitLabels(getTheme(themeId), entry.trait, entry.value);
+      return `${name(entry.actorId)} skanuje ${name(entry.targetId)}: ${labels.trait} — ${labels.value}`;
+    }
     case "double":
       return `${name(entry.actorId)} używa podwójnego ruchu`;
     case "block":
@@ -71,7 +71,10 @@ function describe(entry: LogEntry, name: (id: string) => string, board: Characte
 }
 
 export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, onScan, onDouble, onBlock, onRematch, onLeave }: Props) {
-  const board = useMemo(() => generateBoard(view.seed), [view.seed]);
+  const theme = getTheme(view.theme);
+  const board = useMemo(() => generateBoard(view.seed, view.theme), [view.seed, view.theme]);
+  const questions = questionsFor(view.theme);
+  const groups = useMemo(() => [...new Set(questions.map((q) => q.group))], [questions]);
   const byId = useMemo(() => new Map(view.players.map((p) => [p.id, p])), [view.players]);
   const name = (id: string) => (id === myId ? "Ty" : byId.get(id)?.nickname ?? "?");
   const me = byId.get(myId);
@@ -79,7 +82,7 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
 
   const [selectedId, setSelectedId] = useState<string>(() => opponents.find((p) => p.alive)?.id ?? myId);
   const [mode, setMode] = useState<"ask" | "guess" | "powers">("ask");
-  const [group, setGroup] = useState(GROUPS[0]!);
+  const [group, setGroup] = useState(groups[0]!);
   const [pendingGuess, setPendingGuess] = useState<number | null>(null);
 
   const selected = byId.get(selectedId) ?? opponents[0] ?? me!;
@@ -142,8 +145,8 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
   }, [view.log.length]);
 
   const questionSplits = useMemo(
-    () => new Map(QUESTIONS.map((q) => [q.id, splitCandidates(selected.candidates, board, q)])),
-    [selected.candidates, board],
+    () => new Map(questions.map((q) => [q.id, splitCandidates(selected.candidates, board, q)])),
+    [selected.candidates, board, questions],
   );
 
   const lastEntry = view.log.at(-1);
@@ -154,7 +157,7 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
     <main className="game">
       <header className="topbar">
         <div className="secret-card">
-          {secret !== null && board[secret] && <Avatar character={board[secret]} />}
+          {secret !== null && board[secret] && <Avatar character={board[secret]} theme={view.theme} />}
           <div>
             <small>Twoja tajna twarz</small>
             <strong>{secret !== null ? board[secret]?.name : "…"}</strong>
@@ -182,6 +185,7 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
             turn={p.id === view.turnPlayerId}
             onClick={() => setSelectedId(p.id)}
             board={board}
+            theme={view.theme}
             reactions={reactions.filter((r) => r.playerId === p.id)}
           />
         ))}
@@ -213,7 +217,7 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
               aria-label={`${c.name}${out ? ", odrzucony" : ""}`}
             >
               <span className="face front">
-                <Avatar character={c} />
+                <Avatar character={c} theme={view.theme} />
                 <span className="name">{c.name}</span>
               </span>
               <span className="face back" />
@@ -251,8 +255,8 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
               {mode === "ask" ? (
                 <>
                   <div className="chips">
-                    {GROUPS.map((g) => {
-                      const useful = QUESTIONS.some((q) => q.group === g && isUseful(questionSplits.get(q.id)!));
+                    {groups.map((g) => {
+                      const useful = questions.some((q) => q.group === g && isUseful(questionSplits.get(q.id)!));
                       return (
                         <button key={g} className={`chip ${g === group ? "on" : ""} ${useful ? "" : "spent"}`} onClick={() => setGroup(g)}>
                           {g}
@@ -261,7 +265,7 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
                     })}
                   </div>
                   <div className="questions">
-                    {QUESTIONS.filter((q) => q.group === group).map((q) => {
+                    {questions.filter((q) => q.group === group).map((q) => {
                       const split = questionSplits.get(q.id)!;
                       const useful = isUseful(split);
                       return (
@@ -300,11 +304,11 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
                     <p>Poznaj dokładną wartość jednej cechy gracza {selected.nickname}. Zużywa ruch.</p>
                     {me?.powers.includes("scan") && (
                       <div className="chips wrap">
-                        {SCAN_TRAITS.map((trait) => {
-                          const known = new Set(selected.candidates.map((id) => board[id]![trait])).size <= 1;
+                        {theme.traits.map((trait) => {
+                          const known = new Set(selected.candidates.map((id) => board[id]!.traits[trait.key])).size <= 1;
                           return (
-                            <button key={trait} className="chip" disabled={known} onClick={() => onScan(selected.id, trait)}>
-                              {TRAIT_LABELS[trait]}
+                            <button key={trait.key} className="chip" disabled={known} onClick={() => onScan(selected.id, trait.key)}>
+                              {trait.label}
                             </button>
                           );
                         })}
@@ -342,7 +346,7 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
             animate={{ y: 0, opacity: 1 }}
             exit={{ opacity: 0 }}
           >
-            {describe(lastEntry, name, board)}
+            {describe(lastEntry, name, board, view.theme)}
           </motion.div>
         )}
       </AnimatePresence>
@@ -357,14 +361,14 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
 
       {/* Screen readers hear every event; the visual toast is decorative. */}
       <p className="sr-only" aria-live="polite">
-        {lastEntry ? describe(lastEntry, name, board) : ""}
+        {lastEntry ? describe(lastEntry, name, board, view.theme) : ""}
       </p>
 
       <details className="log">
         <summary>Historia ({view.log.length})</summary>
         <ol>
           {[...view.log].reverse().map((entry, i) => (
-            <li key={view.log.length - i}>{describe(entry, name, board)}</li>
+            <li key={view.log.length - i}>{describe(entry, name, board, view.theme)}</li>
           ))}
         </ol>
       </details>
@@ -378,7 +382,7 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
               {view.players.map((p) =>
                 board[p.revealedSecret] ? (
                   <li key={p.id}>
-                    <Avatar character={board[p.revealedSecret]!} />
+                    <Avatar character={board[p.revealedSecret]!} theme={view.theme} />
                     <span>
                       {p.id === myId ? "Ty" : p.nickname}
                       <small>{board[p.revealedSecret]!.name} · {p.score} pkt</small>
@@ -411,10 +415,11 @@ interface PlayerTabProps {
   turn: boolean;
   onClick: () => void;
   board: Character[];
+  theme: string;
   reactions: ReactionBubble[];
 }
 
-function PlayerTab({ player, me, active, turn, onClick, board, reactions }: PlayerTabProps) {
+function PlayerTab({ player, me, active, turn, onClick, board, theme, reactions }: PlayerTabProps) {
   const revealed = board[player.revealedSecret];
   return (
     <button
@@ -423,7 +428,7 @@ function PlayerTab({ player, me, active, turn, onClick, board, reactions }: Play
       aria-pressed={active}
       aria-label={`${me ? "Ty" : player.nickname}: ${player.alive ? `${player.candidates.length} twarzy` : "odpada"}${turn ? ", teraz ruch" : ""}${player.blocked ? ", zablokowany" : ""}${player.connected ? "" : ", rozłączony"}`}
     >
-      <span className="mini">{revealed ? <Avatar character={revealed} /> : <span className="q">?</span>}</span>
+      <span className="mini">{revealed ? <Avatar character={revealed} theme={theme} /> : <span className="q">?</span>}</span>
       <AnimatePresence>
         {reactions.map((r) => (
           <motion.span

@@ -2,19 +2,7 @@ import { BOARD_SIZE, createRng, generateBoard, shuffle } from "./board.ts";
 import { answerQuestion, filterCandidates, getQuestion } from "./questions.ts";
 import { BOT_NAMES } from "./bot.ts";
 import { MAX_PLAYERS, MIN_PLAYERS, TURN_SECONDS, type LogEntry, type Phase, type Power } from "./protocol.ts";
-import type { Character, TraitKey } from "./traits.ts";
-
-/** Traits a Scan can reveal: every trait questions are about. */
-export const SCAN_TRAITS: readonly TraitKey[] = [
-  "hairColor",
-  "hairStyle",
-  "glasses",
-  "headwear",
-  "facialHair",
-  "earrings",
-  "shirtColor",
-  "eyeColor",
-];
+import { DEFAULT_THEME, getTheme, isThemeId, type Character } from "./themes/index.ts";
 
 const MAX_LOG = 100;
 
@@ -48,6 +36,8 @@ export interface PublicState {
   turnEndsAt: number;
   winnerId: string;
   log: LogEntry[];
+  /** Character theme of the board, chosen by the host in the lobby. */
+  theme: string;
   /** The current player activated Double and acts once more after this action. */
   bonusAction: boolean;
 }
@@ -73,6 +63,7 @@ export class GameEngine {
     turnEndsAt: 0,
     winnerId: "",
     log: [],
+    theme: DEFAULT_THEME,
     bonusAction: false,
   };
   private secrets = new Map<string, number>();
@@ -116,6 +107,14 @@ export class GameEngine {
     this.addPlayer(id, cleanNickname(nickname), false);
     if (!this.state.hostId) this.state.hostId = id;
     return { ok: true };
+  }
+
+  /** Host picks the character theme for the next game. */
+  setTheme(by: string, theme: unknown): boolean {
+    const { state } = this;
+    if (by !== state.hostId || state.phase !== "lobby" || !isThemeId(theme) || state.theme === theme) return false;
+    state.theme = theme;
+    return true;
   }
 
   /** Host adds a computer player in the lobby. Returns the bot's id, or null. */
@@ -199,7 +198,7 @@ export class GameEngine {
 
     state.players = players;
     state.seed = Math.floor(this.random() * 2 ** 31);
-    this.board = generateBoard(state.seed);
+    this.board = generateBoard(state.seed, state.theme);
     const rng = createRng(state.seed ^ 0x5eed);
     const secrets = shuffle(rng, this.board.map((c) => c.id));
     const seats = shuffle(rng, players);
@@ -225,7 +224,7 @@ export class GameEngine {
 
   ask(by: string, targetId: unknown, questionId: unknown, now: number): boolean {
     const target = this.validateAction(by, targetId);
-    const question = getQuestion(String(questionId));
+    const question = getQuestion(this.state.theme, String(questionId));
     if (!target || !question) return false;
 
     const answer = answerQuestion(question, this.board[this.secrets.get(target.id)!]!);
@@ -259,10 +258,11 @@ export class GameEngine {
   /** Reveals the exact value of one trait of the target's secret. Uses the action. */
   scan(by: string, targetId: unknown, trait: unknown, now: number): boolean {
     const target = this.validateAction(by, targetId);
-    if (!target || !SCAN_TRAITS.includes(trait as TraitKey) || !this.consumePower(by, "scan")) return false;
-    const key = trait as TraitKey;
-    const value = this.board[this.secrets.get(target.id)!]![key];
-    target.candidates = target.candidates.filter((id) => this.board[id]![key] === value);
+    const known = getTheme(this.state.theme).traits.some((t) => t.key === trait);
+    if (!target || !known || !this.consumePower(by, "scan")) return false;
+    const key = trait as string;
+    const value = this.board[this.secrets.get(target.id)!]!.traits[key]!;
+    target.candidates = target.candidates.filter((id) => this.board[id]!.traits[key] === value);
     this.addLog({ kind: "scan", actorId: by, targetId: target.id, trait: key, value });
     this.endAction(now);
     return true;

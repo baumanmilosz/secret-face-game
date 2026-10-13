@@ -1,6 +1,6 @@
-import { QUESTIONS, splitCandidates } from "./questions.ts";
+import { questionsFor, splitCandidates } from "./questions.ts";
 import type { PublicState } from "./engine.ts";
-import type { Character } from "./traits.ts";
+import type { Character } from "./themes/index.ts";
 
 export const BOT_NAMES = ["Robo", "Bitek", "Czip", "Zębatka", "Tranzystor"] as const;
 
@@ -46,7 +46,7 @@ export function chooseBotMove(state: PublicState, board: readonly Character[], b
 
   let best = -1;
   let bestQuestions: string[] = [];
-  for (const question of QUESTIONS) {
+  for (const question of questionsFor(state.theme)) {
     const { yes, no } = splitCandidates(target.candidates, board, question);
     const entropy = splitEntropy(yes, no);
     if (entropy > best + 1e-9) {

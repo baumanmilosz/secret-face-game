@@ -22,6 +22,7 @@ Real-time multiplayer deduction game for the browser, built for phones. 2–6 pl
 - **Public deduction:** every player's remaining candidates are visible to all, with animated card flips.
 - **Powers, once per game:** 🔍 Scan reveals the exact value of one trait, ⏩ Double gives an extra action, ⛔ Block makes an opponent skip their next turn.
 - **Question hints:** each question shows how many faces would remain for YES / NO; questions with a known answer are disabled.
+- **Six themed boards:** people, wizard school, pirates, robots, monsters and animals, each with its own traits, questions, names and hand-drawn SVG avatars; the host picks the theme in the lobby.
 - **Procedural SVG avatars** generated from traits, on a seeded, balanced board (every question splits the board).
 - **Resilient sessions:** reload the page or let the phone sleep and you rejoin the same seat (30 s grace period).
 - **Mobile-first UI:** your-turn vibration and tab title, share sheet, safe-area aware layout.
@@ -68,6 +69,7 @@ docs/PLAN.md     Rules, architecture and roadmap
 - **One Durable Object per room.** Cloudflare routes every player with the same code to the same single-threaded instance, so there are no race conditions and no external store. Idle rooms close after 20 minutes to stay within the free plan.
 - **Session tokens instead of accounts.** Joining returns a player id and a random token kept in `sessionStorage`; reconnecting with them restores the seat and the secret.
 - **Bots are just another client of the engine.** `chooseBotMove` sees only public state, so a bot cannot cheat, and the same code can power hints or offline play later.
+- **Themes are data.** A theme is a list of traits with weighted values, Polish questions and names; questions, board generation, balance checks, Scan, hints and the bot all derive from it, so a new theme is one data file plus one SVG renderer.
 - **Board from a seed.** State carries one number; every client regenerates the identical board. Small payloads, deterministic tests.
 - **Single origin.** Page, API and WebSocket share one origin in production and in dev (Vite proxies `/api` to the local Worker), so LAN play, tunnels and HTTPS just work.
 
@@ -106,12 +108,12 @@ pnpm test
 pnpm --filter @secret-face/web e2e   # first run: pnpm --filter @secret-face/web exec playwright install chromium
 ```
 
-- `packages/shared`: board generation is deterministic, unique and balanced; filtering never drops the true secret; engine rules for joining, turns, asks, wrong and correct guesses, timeouts, leaving, winning and rematch.
+- `packages/shared`: every theme is well formed and generates deterministic, unique, valid and balanced boards; filtering never drops the true secret; bots finish games in every theme; engine rules for joining, turns, asks, wrong and correct guesses, timeouts, leaving, winning and rematch.
 - `packages/shared` (powers): scan filters to the revealed value and uses the action, each power works once and only on your turn, double grants exactly one extra action, block skips exactly one turn (also with three players), timeouts drop an unused bonus, rematch restores powers.
 - `packages/shared` (bot): entropy maths, bot management rules, bots always pick a maximally informative question, and games with every seat on the bot strategy always finish.
 - `apps/worker`: starts the real Worker with `wrangler dev` and plays full games over WebSockets: room creation, unknown rooms, late joins rejected, reconnect with a session token, forged tokens rejected, no secret leaks, a bot taking its own turn.
-- `apps/web` (Playwright e2e, in CI): full two-player game with rematch, ask + reload resume, one-click solo game with a bot, reactions, block and scan powers, installability (manifest, icons, service worker), unknown room error.
+- `apps/web` (Playwright e2e, in CI): full two-player game with rematch, ask + reload resume, one-click solo game with a bot, theme selection, reactions, block and scan powers, installability (manifest, icons, service worker), unknown room error.
 
 ## Roadmap
 
-See [docs/PLAN.md](docs/PLAN.md): Expo mobile client sharing the game core, themed boards, rankings.
+See [docs/PLAN.md](docs/PLAN.md): Expo mobile client sharing the game core, compound questions, rankings.

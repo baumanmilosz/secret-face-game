@@ -49,7 +49,7 @@ export class GameRoom extends DurableObject<Env> {
   private turnTimer?: ReturnType<typeof setTimeout>;
   private botTimer?: ReturnType<typeof setTimeout>;
   private idleTimer?: ReturnType<typeof setTimeout>;
-  private board: { seed: number; characters: Character[] } = { seed: -1, characters: [] };
+  private board: { key: string; characters: Character[] } = { key: "", characters: [] };
 
   /** Reserves this room for a new code. False if the code is already in use. */
   async init(): Promise<boolean> {
@@ -114,6 +114,9 @@ export class GameRoom extends DurableObject<Env> {
         break;
       case "rematch":
         changed = this.engine.rematch(playerId);
+        break;
+      case "setTheme":
+        changed = this.engine.setTheme(playerId, message.theme);
         break;
       case "addBot":
         changed = this.engine.addBot(playerId) !== null;
@@ -275,7 +278,8 @@ export class GameRoom extends DurableObject<Env> {
     this.botTimer = setTimeout(() => {
       if (this.engine.turnPlayerId !== botId || this.engine.phase !== "playing") return;
       const state = this.engine.publicState();
-      if (this.board.seed !== state.seed) this.board = { seed: state.seed, characters: generateBoard(state.seed) };
+      const key = `${state.theme}:${state.seed}`;
+      if (this.board.key !== key) this.board = { key, characters: generateBoard(state.seed, state.theme) };
       const move = chooseBotMove(state, this.board.characters, botId, Math.random);
       if (!move) return;
       const now = Date.now();

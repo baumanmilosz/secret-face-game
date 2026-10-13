@@ -67,8 +67,8 @@ describe("GameEngine play", () => {
     const state = engine.publicState();
     const actor = state.turnPlayerId;
     const target = state.players.find((p) => p.id !== actor)!.id;
-    const board = generateBoard(state.seed);
-    const question = getQuestion("glasses:true")!;
+    const board = generateBoard(state.seed, "people");
+    const question = getQuestion("people", "glasses:yes")!;
 
     expect(engine.ask(actor, target, question.id, T0 + 1000)).toBe(true);
     const after = engine.publicState();
@@ -83,8 +83,8 @@ describe("GameEngine play", () => {
     const engine = started();
     const { turnPlayerId, players } = engine.publicState();
     const other = players.find((p) => p.id !== turnPlayerId)!.id;
-    expect(engine.ask(other, turnPlayerId, "glasses:true", T0)).toBe(false);
-    expect(engine.ask(turnPlayerId, turnPlayerId, "glasses:true", T0)).toBe(false);
+    expect(engine.ask(other, turnPlayerId, "glasses:yes", T0)).toBe(false);
+    expect(engine.ask(turnPlayerId, turnPlayerId, "glasses:yes", T0)).toBe(false);
     expect(engine.ask(turnPlayerId, other, "nope", T0)).toBe(false);
     expect(engine.guess(turnPlayerId, other, 99, T0)).toBe(false);
     expect(engine.guess(turnPlayerId, "ghost", 1, T0)).toBe(false);
@@ -151,5 +151,21 @@ describe("GameEngine play", () => {
     expect(state.phase).toBe("lobby");
     expect(state.players.find((p) => p.id === actor)!.score).toBe(1);
     expect(engine.secretOf(actor)).toBeUndefined();
+  });
+});
+
+describe("GameEngine themes", () => {
+  it("only the host picks a known theme in the lobby, and the board follows it", () => {
+    const engine = setup(["a", "b"]);
+    expect(engine.setTheme("b", "robots")).toBe(false);
+    expect(engine.setTheme("a", "dragons")).toBe(false);
+    expect(engine.setTheme("a", "robots")).toBe(true);
+    engine.start("a", T0);
+    expect(engine.publicState().theme).toBe("robots");
+    expect(engine.setTheme("a", "people")).toBe(false); // locked during the game
+    const actor = engine.turnPlayerId;
+    const other = actor === "a" ? "b" : "a";
+    expect(engine.ask(actor, other, "glasses:yes", T0)).toBe(false); // not a robot question
+    expect(engine.ask(actor, other, "antenna:yes", T0)).toBe(true);
   });
 });
