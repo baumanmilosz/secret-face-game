@@ -23,6 +23,8 @@ export type ClientMessage =
   | { type: "ask"; targetId: string; questionId: string }
   | { type: "guess"; targetId: string; characterId: number }
   | { type: "rematch" }
+  | { type: "addBot" }
+  | { type: "removeBot"; playerId: string }
   | { type: "leave" };
 
 export type JoinError = "not_found" | "started" | "full" | "invalid_session";

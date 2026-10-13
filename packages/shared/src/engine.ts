@@ -1,5 +1,6 @@
 import { BOARD_SIZE, createRng, generateBoard, shuffle } from "./board.ts";
 import { answerQuestion, filterCandidates, getQuestion } from "./questions.ts";
+import { BOT_NAMES } from "./bot.ts";
 import { MAX_PLAYERS, MIN_PLAYERS, TURN_SECONDS, type LogEntry, type Phase } from "./protocol.ts";
 import type { Character } from "./traits.ts";
 
@@ -9,6 +10,8 @@ export interface PlayerState {
   id: string;
   nickname: string;
   connected: boolean;
+  /** Computer player driven by the server. */
+  bot: boolean;
   alive: boolean;
   score: number;
   seat: number;
@@ -91,18 +94,51 @@ export class GameEngine {
   join(id: string, nickname: unknown): JoinResult {
     if (this.state.phase !== "lobby") return { ok: false, reason: "started" };
     if (this.state.players.length >= MAX_PLAYERS) return { ok: false, reason: "full" };
+    this.addPlayer(id, cleanNickname(nickname), false);
+    if (!this.state.hostId) this.state.hostId = id;
+    return { ok: true };
+  }
+
+  /** Host adds a computer player in the lobby. Returns the bot's id, or null. */
+  addBot(by: string): string | null {
+    const { state } = this;
+    if (by !== state.hostId || state.phase !== "lobby" || state.players.length >= MAX_PLAYERS) return null;
+    const used = new Set(state.players.map((p) => p.nickname));
+    const nickname = BOT_NAMES.find((n) => !used.has(n)) ?? `Bot ${state.players.length + 1}`;
+    const id = `bot-${Math.floor(this.random() * 1e9).toString(36)}`;
+    this.addPlayer(id, nickname, true);
+    return id;
+  }
+
+  removeBot(by: string, botId: unknown): boolean {
+    const { state } = this;
+    const bot = state.players.find((p) => p.id === botId && p.bot);
+    if (by !== state.hostId || state.phase !== "lobby" || !bot) return false;
+    state.players = state.players.filter((p) => p !== bot);
+    return true;
+  }
+
+  isBot(id: string): boolean {
+    return this.player(id)?.bot ?? false;
+  }
+
+  /** True while at least one human is connected. */
+  hasConnectedHuman(): boolean {
+    return this.state.players.some((p) => !p.bot && p.connected);
+  }
+
+  private addPlayer(id: string, nickname: string, bot: boolean) {
     this.state.players.push({
       id,
-      nickname: cleanNickname(nickname),
+      nickname,
       connected: true,
+      bot,
       alive: true,
       score: 0,
       seat: this.state.players.length,
       candidates: [],
       revealedSecret: -1,
     });
-    if (!this.state.hostId) this.state.hostId = id;
-    return { ok: true };
   }
 
   setConnected(id: string, connected: boolean): boolean {
@@ -127,7 +163,7 @@ export class GameEngine {
     else this.state.players = this.state.players.filter((p) => p.id !== id);
 
     if (this.state.hostId === id) {
-      this.state.hostId = this.state.players.find((p) => p.connected && p.id !== id)?.id ?? "";
+      this.state.hostId = this.state.players.find((p) => p.connected && !p.bot && p.id !== id)?.id ?? "";
     }
     return true;
   }

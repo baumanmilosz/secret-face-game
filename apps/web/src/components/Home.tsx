@@ -4,10 +4,11 @@ interface Props {
   connecting: boolean;
   error: string | null;
   onCreate: (nickname: string) => void;
+  onSolo: (nickname: string) => void;
   onJoin: (code: string, nickname: string) => void;
 }
 
-export function Home({ connecting, error, onCreate, onJoin }: Props) {
+export function Home({ connecting, error, onCreate, onSolo, onJoin }: Props) {
   const [nickname, setNickname] = useState(() => {
     try {
       return localStorage.getItem("secret-face:nickname") ?? "";
@@ -48,6 +49,17 @@ export function Home({ connecting, error, onCreate, onJoin }: Props) {
         }}
       >
         Stwórz pokój
+      </button>
+
+      <button
+        className="btn"
+        disabled={!canAct}
+        onClick={() => {
+          remember();
+          onSolo(nickname.trim());
+        }}
+      >
+        🤖 Zagraj z botem
       </button>
 
       <div className="divider">albo dołącz</div>
