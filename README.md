@@ -21,6 +21,7 @@ Real-time multiplayer deduction game for the browser, built for phones. 2–6 pl
 - **Secrets never leave the server** until a player is eliminated or the game ends; each player receives only their own.
 - **Public deduction:** every player's remaining candidates are visible to all, with animated card flips.
 - **Powers, once per game:** 🔍 Scan reveals the exact value of one trait, ⏩ Double gives an extra action, ⛔ Block makes an opponent skip their next turn.
+- **Compound questions:** combine two questions with AND / OR ("Czy nosi okulary i ma brodę?") in a builder that previews the YES / NO split before you ask.
 - **Question hints:** each question shows how many faces would remain for YES / NO; questions with a known answer are disabled.
 - **Six themed boards:** people, wizard school, pirates, robots, monsters and animals, each with its own traits, questions, names and hand-drawn SVG avatars; the host picks the theme in the lobby.
 - **Procedural SVG avatars** generated from traits, on a seeded, balanced board (every question splits the board).
@@ -109,11 +110,12 @@ pnpm --filter @secret-face/web e2e   # first run: pnpm --filter @secret-face/web
 ```
 
 - `packages/shared`: every theme is well formed and generates deterministic, unique, valid and balanced boards; filtering never drops the true secret; bots finish games in every theme; engine rules for joining, turns, asks, wrong and correct guesses, timeouts, leaving, winning and rematch.
+- `packages/shared` (compound questions): Polish labels, invalid combinations rejected (same question, AND on one trait, other theme, malformed ids), AND / OR logic on every theme, engine filtering.
 - `packages/shared` (powers): scan filters to the revealed value and uses the action, each power works once and only on your turn, double grants exactly one extra action, block skips exactly one turn (also with three players), timeouts drop an unused bonus, rematch restores powers.
 - `packages/shared` (bot): entropy maths, bot management rules, bots always pick a maximally informative question, and games with every seat on the bot strategy always finish.
 - `apps/worker`: starts the real Worker with `wrangler dev` and plays full games over WebSockets: room creation, unknown rooms, late joins rejected, reconnect with a session token, forged tokens rejected, no secret leaks, a bot taking its own turn.
-- `apps/web` (Playwright e2e, in CI): full two-player game with rematch, ask + reload resume, one-click solo game with a bot, theme selection, reactions, block and scan powers, installability (manifest, icons, service worker), unknown room error.
+- `apps/web` (Playwright e2e, in CI): full two-player game with rematch, ask + reload resume, one-click solo game with a bot, theme selection, compound questions, reactions, block and scan powers, installability (manifest, icons, service worker), unknown room error.
 
 ## Roadmap
 
-See [docs/PLAN.md](docs/PLAN.md): Expo mobile client sharing the game core, compound questions, rankings.
+See [docs/PLAN.md](docs/PLAN.md): Expo mobile client sharing the game core, rankings, bots using powers and compound questions.

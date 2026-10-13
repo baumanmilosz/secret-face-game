@@ -1,6 +1,8 @@
 import {
+  buildCompound,
   getTheme,
   questionsFor,
+  type CompoundOp,
   traitLabels,
   REACTIONS,
   REACTION_COOLDOWN_MS,
@@ -84,6 +86,9 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
   const [mode, setMode] = useState<"ask" | "guess" | "powers">("ask");
   const [group, setGroup] = useState(groups[0]!);
   const [pendingGuess, setPendingGuess] = useState<number | null>(null);
+  /** Compound question builder: two simple questions joined with AND / OR. */
+  const [composing, setComposing] = useState(false);
+  const [draft, setDraft] = useState<{ first?: string; op: CompoundOp; second?: string }>({ op: "and" });
 
   const selected = byId.get(selectedId) ?? opponents[0] ?? me!;
   const myTurn = view.phase === "playing" && view.turnPlayerId === myId;
@@ -99,6 +104,7 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
   }, [selected.alive, view.phase, opponents]);
 
   useEffect(() => setPendingGuess(null), [view.turnPlayerId, selectedId, mode]);
+  useEffect(() => setDraft({ op: "and" }), [view.turnPlayerId, selectedId]);
 
   // Signal the start of my turn: focus an opponent, vibrate, mark the tab title.
   useEffect(() => {
@@ -254,6 +260,15 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
 
               {mode === "ask" ? (
                 <>
+                  <div className="compose-switch" role="tablist" aria-label="Rodzaj pytania">
+                    <button role="tab" aria-selected={!composing} className={composing ? "" : "on"} onClick={() => setComposing(false)}>
+                      Proste
+                    </button>
+                    <button role="tab" aria-selected={composing} className={composing ? "on" : ""} onClick={() => setComposing(true)}>
+                      Złożone (i / albo)
+                    </button>
+                  </div>
+                  {composing && <CompoundBuilder themeId={view.theme} draft={draft} setDraft={setDraft} candidates={selected.candidates} board={board} onAsk={(id) => onAsk(selected.id, id)} />}
                   <div className="chips">
                     {groups.map((g) => {
                       const useful = questions.some((q) => q.group === g && isUseful(questionSplits.get(q.id)!));
@@ -271,10 +286,10 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
                       return (
                         <button
                           key={q.id}
-                          className="question"
-                          disabled={!useful}
-                          onClick={() => onAsk(selected.id, q.id)}
-                          title={useful ? undefined : "Odpowiedź jest już znana"}
+                          className={`question ${composing && (draft.first === q.id || draft.second === q.id) ? "picked" : ""}`}
+                          disabled={composing ? !canPick(draft, q.id, view.theme) : !useful}
+                          onClick={() => (composing ? setDraft(pick(draft, q.id)) : onAsk(selected.id, q.id))}
+                          title={useful || composing ? undefined : "Odpowiedź jest już znana"}
                         >
                           <span>{q.label}</span>
                           <span className="split" aria-label={`tak ${split.yes}, nie ${split.no}`}>
@@ -284,7 +299,9 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
                       );
                     })}
                   </div>
-                  <p className="split-legend">Liczby: ile twarzy zostanie przy odpowiedzi TAK / NIE.</p>
+                  <p className="split-legend">
+                    {composing ? "Wybierz dwa pytania z listy, potem zapytaj o oba naraz." : "Liczby: ile twarzy zostanie przy odpowiedzi TAK / NIE."}
+                  </p>
                 </>
               ) : mode === "guess" ? (
                 <div className="guess-bar">
@@ -452,5 +469,69 @@ function PlayerTab({ player, me, active, turn, onClick, board, theme, reactions 
         </small>
       </span>
     </button>
+  );
+}
+
+type Draft = { first?: string; op: CompoundOp; second?: string };
+
+/** Fills the first empty slot; tapping a picked question removes it. */
+function pick(draft: Draft, id: string): Draft {
+  if (draft.first === id) return { ...draft, first: draft.second, second: undefined };
+  if (draft.second === id) return { ...draft, second: undefined };
+  if (!draft.first) return { ...draft, first: id };
+  return { ...draft, second: id };
+}
+
+function canPick(draft: Draft, id: string, themeId: string): boolean {
+  if (draft.first === id || draft.second === id || !draft.first) return true;
+  return buildCompound(themeId, draft.first, draft.op, id) !== undefined;
+}
+
+function CompoundBuilder({
+  themeId,
+  draft,
+  setDraft,
+  candidates,
+  board,
+  onAsk,
+}: {
+  themeId: string;
+  draft: Draft;
+  setDraft: (draft: Draft) => void;
+  candidates: number[];
+  board: Character[];
+  onAsk: (questionId: string) => void;
+}) {
+  const label = (id?: string) => (id ? getQuestion(themeId, id)?.label.replace(/^Czy /, "").replace(/\?$/, "") : undefined);
+  const compound = draft.first && draft.second ? buildCompound(themeId, draft.first, draft.op, draft.second) : undefined;
+  const split = compound ? splitCandidates(candidates, board, compound) : undefined;
+  const useful = split ? isUseful(split) : false;
+
+  const setOp = (op: CompoundOp) => {
+    // Switching to AND can make the pair invalid (same trait); drop the second pick then.
+    const second = draft.first && draft.second && buildCompound(themeId, draft.first, op, draft.second) ? draft.second : undefined;
+    setDraft({ ...draft, op, second });
+  };
+
+  return (
+    <div className="builder">
+      <div className="builder-slots">
+        <span className={`slot ${draft.first ? "filled" : ""}`}>{label(draft.first) ?? "1. pytanie"}</span>
+        <div className="op-switch" role="radiogroup" aria-label="Łącznik">
+          {(["and", "or"] as const).map((op) => (
+            <button key={op} role="radio" aria-checked={draft.op === op} className={draft.op === op ? "on" : ""} onClick={() => setOp(op)}>
+              {op === "and" ? "I" : "ALBO"}
+            </button>
+          ))}
+        </div>
+        <span className={`slot ${draft.second ? "filled" : ""}`}>{label(draft.second) ?? "2. pytanie"}</span>
+      </div>
+      {compound && (
+        <button className="btn primary ask-compound" disabled={!useful} onClick={() => onAsk(compound.id)}>
+          <span>{compound.label}</span>
+          <small>{useful ? `TAK ${split!.yes} / NIE ${split!.no}` : "Odpowiedź jest już znana"}</small>
+        </button>
+      )}
+    </div>
   );
 }
