@@ -40,7 +40,7 @@ secret-face/
 2. **Powers** — one-time abilities: Scan (reveal one trait), Double question, Block.
 3. **Bot and hints** — entropy-based question picker; solo mode vs bot; "this question rules out ~40%" hint.
 4. **Release** — deploy (server on Fly.io/Railway, web on a static host), sounds, animations, mobile polish, name and branding.
-5. **Later** — themed boards, custom boards, teams, natural-language questions answered by an LLM.
+5. **Later** — themed boards, custom boards, teams, free-form questions.
 
 ## Definition of done (MVP)
 
