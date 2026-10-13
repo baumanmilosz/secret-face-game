@@ -25,6 +25,8 @@ Real-time multiplayer deduction game for the browser, built for phones. 2–6 pl
 - **Resilient sessions:** reload the page or let the phone sleep and you rejoin the same seat (30 s grace period).
 - **Mobile-first UI:** your-turn vibration and tab title, share sheet, safe-area aware layout.
 - **Sound and feel:** synthesized sound effects with a mute toggle, confetti on hits and wins.
+- **Installable (PWA):** add to the home screen and play full-screen; cached app shell for instant reloads; rich link previews when sharing a room.
+- **Emoji reactions** that float over a player's tab, relayed live and never stored.
 - **Accessible:** screen reader announcements for game events, keyboard focus styles, reduced-motion support.
 
 ## Architecture
@@ -106,7 +108,7 @@ pnpm --filter @secret-face/web e2e   # first run: pnpm --filter @secret-face/web
 - `packages/shared`: board generation is deterministic, unique and balanced; filtering never drops the true secret; engine rules for joining, turns, asks, wrong and correct guesses, timeouts, leaving, winning and rematch.
 - `packages/shared` (bot): entropy maths, bot management rules, bots always pick a maximally informative question, and games with every seat on the bot strategy always finish.
 - `apps/worker`: starts the real Worker with `wrangler dev` and plays full games over WebSockets: room creation, unknown rooms, late joins rejected, reconnect with a session token, forged tokens rejected, no secret leaks, a bot taking its own turn.
-- `apps/web` (Playwright e2e, in CI): full two-player game with rematch, ask + reload resume, one-click solo game with a bot, unknown room error.
+- `apps/web` (Playwright e2e, in CI): full two-player game with rematch, ask + reload resume, one-click solo game with a bot, reactions, installability (manifest, icons, service worker), unknown room error.
 
 ## Roadmap
 

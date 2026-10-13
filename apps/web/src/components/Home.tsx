@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useInstallPrompt } from "../pwa.ts";
 
 interface Props {
   connecting: boolean;
@@ -26,6 +27,7 @@ export function Home({ connecting, error, onCreate, onSolo, onJoin }: Props) {
     }
   };
   const canAct = nickname.trim().length > 0 && !connecting;
+  const install = useInstallPrompt();
 
   return (
     <main className="home">
@@ -85,6 +87,12 @@ export function Home({ connecting, error, onCreate, onSolo, onJoin }: Props) {
           Dołącz
         </button>
       </form>
+
+      {install && (
+        <button className="btn link" onClick={install}>
+          📲 Zainstaluj na telefonie
+        </button>
+      )}
 
       {error && (
         <p className="error" role="alert">
