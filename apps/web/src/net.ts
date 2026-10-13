@@ -2,7 +2,8 @@ import { Client, type Room } from "@colyseus/sdk";
 import { ROOM_NAME, type JoinOptions, type LogEntry, type Phase, type SecretMessage } from "@secret-face/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? `ws://${location.hostname}:2567`;
+// Same origin by default (Vite proxies /api to the game server), so http/https and ws/wss follow the page.
+const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? `${location.origin}/api`;
 const TOKEN_KEY = "secret-face:reconnect";
 
 export interface PlayerView {
