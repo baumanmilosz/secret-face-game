@@ -5,33 +5,36 @@ import { useGame } from "./net.ts";
 
 export function App() {
   const game = useGame();
-  const { room, view } = game;
+  const { code, view } = game;
 
-  if (!room || !view) {
+  if (!code || !view) {
     return (
       <Home
         connecting={game.connecting}
         error={game.error}
-        onCreate={(nickname) => game.create({ nickname })}
-        onJoin={(code, nickname) => game.join(code, { nickname })}
+        onCreate={(nickname) => game.create(nickname)}
+        onJoin={(roomCode, nickname) => game.join(roomCode, nickname)}
       />
     );
   }
 
-  if (view.phase === "lobby") {
-    return <Lobby code={room.roomId} view={view} myId={game.myId} onStart={() => game.send("start")} onLeave={game.leave} />;
-  }
-
   return (
-    <Game
-      key={view.seed}
-      view={view}
-      myId={game.myId}
-      secret={game.secret}
-      onAsk={(targetId, questionId) => game.send("ask", { targetId, questionId })}
-      onGuess={(targetId, characterId) => game.send("guess", { targetId, characterId })}
-      onRematch={() => game.send("rematch")}
-      onLeave={game.leave}
-    />
+    <>
+      {game.reconnecting && <div className="banner">Łączenie ponownie…</div>}
+      {view.phase === "lobby" ? (
+        <Lobby code={code} view={view} myId={game.myId} onStart={() => game.send({ type: "start" })} onLeave={game.leave} />
+      ) : (
+        <Game
+          key={view.seed}
+          view={view}
+          myId={game.myId}
+          secret={game.secret}
+          onAsk={(targetId, questionId) => game.send({ type: "ask", targetId, questionId })}
+          onGuess={(targetId, characterId) => game.send({ type: "guess", targetId, characterId })}
+          onRematch={() => game.send({ type: "rematch" })}
+          onLeave={game.leave}
+        />
+      )}
+    </>
   );
 }

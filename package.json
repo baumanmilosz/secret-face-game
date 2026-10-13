@@ -4,15 +4,15 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "pnpm --parallel --filter \"./apps/*\" dev",
-    "build": "pnpm -r build",
+    "dev": "pnpm --parallel --filter @secret-face/worker --filter @secret-face/web dev",
+    "build": "pnpm --filter @secret-face/web build",
+    "deploy": "pnpm --filter @secret-face/worker run deploy",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test"
   },
   "packageManager": "pnpm@10.0.0",
   "devDependencies": {
     "@types/node": "^26.6.5",
-    "tsx": "^4.23.15",
     "typescript": "5",
     "vitest": "^5.0.4"
   }

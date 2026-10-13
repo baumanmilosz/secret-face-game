@@ -1,0 +1,21 @@
+{
+  "name": "@secret-face/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "mkdir -p ../web/dist && wrangler dev --port 8787",
+    "deploy": "pnpm --filter @secret-face/web build && wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@secret-face/shared": "workspace:^"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261013.1",
+    "@types/ws": "^8.18.2",
+    "wrangler": "^4.150.0",
+    "ws": "^8.22.0"
+  }
+}

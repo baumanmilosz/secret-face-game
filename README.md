@@ -15,52 +15,56 @@ Real-time multiplayer deduction game for the browser, built for phones. 2–6 pl
 
 - **Rooms with a 4-letter code** and a share link, no accounts needed.
 - **Server-authoritative rules:** turns, 60 s timer, questions answered by the server, guesses, elimination, rematch.
-- **Secrets never leave the server** until a player is eliminated or the game ends; the owner gets theirs through a private message.
+- **Secrets never leave the server** until a player is eliminated or the game ends; each player receives only their own.
 - **Public deduction:** every player's remaining candidates are visible to all, with animated card flips.
 - **Question hints:** each question shows how many faces would remain for YES / NO; questions with a known answer are disabled.
 - **Procedural SVG avatars** generated from traits, on a seeded, balanced board (every question splits the board).
-- **Reconnect** after a reload or a phone going to sleep (30 s grace period).
+- **Resilient sessions:** reload the page or let the phone sleep and you rejoin the same seat (30 s grace period).
 - **Mobile-first UI:** your-turn vibration and tab title, share sheet, safe-area aware layout.
 
 ## Architecture
 
+Runs entirely on Cloudflare: a Worker serves the frontend and the API, and each room is a **Durable Object**, a single stateful instance that every player with the same code connects to over WebSocket.
+
 ```mermaid
 flowchart LR
-  subgraph Browser["Browser (phone / desktop)"]
+  subgraph Phone["Browser (phone / desktop)"]
     UI["React 19 + Motion<br/>apps/web"]
   end
-  subgraph Server["Node.js 22"]
-    Room["Colyseus GameRoom<br/>apps/server"]
-    Secrets[("secrets map<br/>server memory only")]
+  subgraph CF["Cloudflare"]
+    Worker["Worker<br/>static assets · POST /api/rooms"]
+    subgraph DO["Durable Object per room code"]
+      Room["GameRoom<br/>sessions · timers"]
+      Engine["GameEngine<br/>packages/shared"]
+    end
   end
-  Shared["packages/shared<br/>traits · board generator · questions · protocol"]
 
-  UI -- "intents: start / ask / guess / rematch" --> Room
-  Room -- "state patches (binary delta)" --> UI
-  Room -- "private: your secret" --> UI
-  Room --- Secrets
-  Shared -. used by .-> UI
-  Shared -. used by .-> Room
+  UI -- "HTTPS: page, create room" --> Worker
+  UI <-- "WebSocket /api/rooms/:code/ws<br/>intents ⇄ public state + own secret" --> Room
+  Worker -- "routes by code" --> Room
+  Room --> Engine
 ```
 
 ```
-apps/server      Colyseus GameRoom: rules, turn timer, reconnect, secrets kept server-side
-apps/web         React client: home, lobby, game; Vite proxies /api to the server
-packages/shared  Pure TypeScript game core shared by server and client
+apps/worker      Cloudflare Worker + GameRoom Durable Object: sessions, reconnect, turn timer, rate limit
+apps/web         React client: home, lobby, game
+packages/shared  Framework-free game core: traits, board generator, questions, GameEngine, protocol
 docs/PLAN.md     Rules, architecture and roadmap
 ```
 
 ## Design decisions
 
-- **Authoritative server, intent-only clients.** Clients never send outcomes, only what they want to do. The server validates phase, turn and target, so a modified client cannot cheat.
-- **Secrets outside synced state.** Colyseus syncs the whole state to every client, so secrets live in a separate server-side map and are sent only to their owner. A test asserts nobody receives anyone else's secret.
-- **Board from a seed.** The server syncs a single number; every client regenerates the identical board locally. Small payload, deterministic tests.
-- **Shared game core.** Question logic and board generation are framework-free TypeScript used by both sides, ready for a bot and a mobile client.
-- **Single origin.** The client reaches the server via `/api` on its own origin, so LAN play, tunnels and HTTPS work without configuration.
+- **Rules live in a pure engine.** `GameEngine` has no transport or framework code: methods validate intents and mutate state, time is passed in. It is unit-tested in isolation and reusable by a bot or a mobile client.
+- **Authoritative server, intent-only clients.** Clients send what they want to do, never outcomes. The server checks phase, turn and target, so a modified client cannot cheat.
+- **Secrets outside public state.** Broadcast state is built from the public part only; each secret goes to its owner in a private message. Tests assert no player ever receives someone else's secret.
+- **One Durable Object per room.** Cloudflare routes every player with the same code to the same single-threaded instance, so there are no race conditions and no external store. Idle rooms close after 20 minutes to stay within the free plan.
+- **Session tokens instead of accounts.** Joining returns a player id and a random token kept in `sessionStorage`; reconnecting with them restores the seat and the secret.
+- **Board from a seed.** State carries one number; every client regenerates the identical board. Small payloads, deterministic tests.
+- **Single origin.** Page, API and WebSocket share one origin in production and in dev (Vite proxies `/api` to the local Worker), so LAN play, tunnels and HTTPS just work.
 
 ## Tech stack
 
-TypeScript · Node.js 22 · Colyseus 0.18 · React 19 · Vite · Motion · pnpm workspaces · Vitest · GitHub Actions
+TypeScript · Cloudflare Workers · Durable Objects · React 19 · Vite · Motion · pnpm workspaces · Vitest · GitHub Actions
 
 ## Run locally
 
@@ -71,14 +75,19 @@ pnpm install
 pnpm dev
 ```
 
-Open http://localhost:5173. The game server runs on port 2567, and Vite proxies `/api` (HTTP and WebSocket) to it.
+Open http://localhost:5173. `pnpm dev` starts the Worker locally (`wrangler dev` on port 8787, with Durable Objects) and Vite, which proxies `/api` to it.
 
 ### Play on other devices
 
-- **Same Wi-Fi:** open the `Network:` address that Vite prints (for example `http://192.168.1.23:5173`) on phones. Allow Node through the firewall if asked. Guest and corporate networks often block device-to-device traffic.
-- **Anywhere (temporary link):** run `cloudflared tunnel --url http://localhost:5173` and share the `https://…trycloudflare.com` address. Your computer must stay on while you play.
+- **Same Wi-Fi:** open the `Network:` address that Vite prints (for example `http://192.168.1.23:5173`) on phones. Allow Node through the firewall if asked.
+- **Anywhere (temporary link):** run `cloudflared tunnel --url http://localhost:5173` and share the `https://…trycloudflare.com` address.
 
-Set `VITE_SERVER_URL` to point the client at a different game server.
+## Deploy
+
+The app deploys as one Worker on the Cloudflare free plan.
+
+- **From your machine:** `npx wrangler login` (inside `apps/worker`), then `pnpm run deploy` in the repo root.
+- **From GitHub:** add repository secrets `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers") and `CLOUDFLARE_ACCOUNT_ID`. Every push to `main` that passes CI deploys automatically.
 
 ## Tests
 
@@ -87,9 +96,9 @@ pnpm typecheck
 pnpm test
 ```
 
-- `packages/shared`: board generation is deterministic, unique and balanced across seeds; question filtering never drops the true secret.
-- `apps/server`: full games with several simulated clients against a real server: turn order, out-of-turn actions ignored, wrong and correct guesses, win, rematch, joining a running game rejected, no secret leaks.
+- `packages/shared`: board generation is deterministic, unique and balanced; filtering never drops the true secret; engine rules for joining, turns, asks, wrong and correct guesses, timeouts, leaving, winning and rematch.
+- `apps/worker`: starts the real Worker with `wrangler dev` and plays full games over WebSockets: room creation, unknown rooms, late joins rejected, reconnect with a session token, forged tokens rejected, no secret leaks.
 
 ## Roadmap
 
-See [docs/PLAN.md](docs/PLAN.md): deploy, Expo mobile client sharing the game core, powers, entropy-based bot, voice questions.
+See [docs/PLAN.md](docs/PLAN.md): Expo mobile client sharing the game core, powers, entropy-based bot, voice questions.

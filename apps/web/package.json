@@ -10,7 +10,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@colyseus/sdk": "^0.18.5",
     "@secret-face/shared": "workspace:^",
     "motion": "^14.2.0",
     "react": "^19.3.0",

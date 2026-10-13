@@ -20,31 +20,33 @@ Working name: **Tajna Twarz** (code name `secret-face`).
 
 ```
 secret-face/
-├─ apps/server     Colyseus 0.18 room: authoritative rules, secrets kept server-side only
+├─ apps/worker     Cloudflare Worker + one Durable Object per room: sessions, timers, WebSocket protocol
 ├─ apps/web        React 19 + Vite: lobby, boards, actions, log; SVG avatars
-└─ packages/shared Traits, seeded board generator, questions, answer logic, message contracts
+└─ packages/shared Traits, seeded board generator, questions, GameEngine (rules), message contracts
 ```
 
 - **Server-authoritative.** Clients send intents (`ask`, `guess`, `start`); the server validates turn, phase and targets.
-- **Secrets never enter synced state.** They live in a server-side map and are sent to the owner with a private message. Revealed only on elimination or game end.
-- **Shared logic** is used by the server now and by the bot and hint system later.
+- **Secrets never enter public state.** They live in the engine and are sent to the owner with a private message. Revealed only on elimination or game end.
+- **Rules in a pure engine** (`GameEngine`), used by the Durable Object now and by a bot or mobile client later.
 - Reconnect: 30 s grace period during a game; after that the player is treated as eliminated.
 
 ## Status
 
 - MVP done: rules above, tests, CI, single-origin dev setup, question hints.
+- Moved from a Node/Colyseus server to Cloudflare Workers + Durable Objects for free, always-on hosting.
 
 ## Phases
 
 1. **MVP (now)** — rules above, local dev with one command, tests for game core and a simulated multi-client game.
-2. **Powers** — one-time abilities: Scan (reveal one trait), Double question, Block.
-3. **Bot and hints** — entropy-based question picker; solo mode vs bot; "this question rules out ~40%" hint.
-4. **Release** — deploy (server on Fly.io/Railway, web on a static host), sounds, animations, mobile polish, name and branding.
-5. **Later** — themed boards, custom boards, teams, free-form questions.
+2. **Mobile** — Expo client sharing `packages/shared`, playing in the same rooms as the web.
+3. **Powers** — one-time abilities: Scan (reveal one trait), Double question, Block.
+4. **Bot and hints** — entropy-based question picker; solo mode vs bot; "this question rules out ~40%" hint.
+5. **Release** — deploy on Cloudflare (done), sounds, animations, mobile polish, name and branding.
+6. **Later** — themed boards, custom boards, teams, free-form questions.
 
 ## Definition of done (MVP)
 
-- `pnpm install && pnpm dev` starts server and web.
+- `pnpm install && pnpm dev` starts the Worker and web.
 - 2–6 players can create/join, play to a winner and start a rematch.
 - A player cannot read anyone else's secret from the network traffic.
 - Typecheck and tests pass.
