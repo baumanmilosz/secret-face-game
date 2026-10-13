@@ -10,6 +10,8 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import type { GameView, PlayerView } from "../net.ts";
+import { useGameFeedback } from "../feedback.ts";
+import { isMuted, playSound, setMuted } from "../sound.ts";
 import { Avatar } from "./Avatar.tsx";
 
 interface Props {
@@ -92,8 +94,16 @@ export function Game({ view, myId, secret, onAsk, onGuess, onRematch, onLeave }:
       // Vibration is unsupported on many devices.
     }
     document.title = "● Twój ruch · Tajna Twarz";
+    playSound("turn");
     // Runs only when the turn changes, not on every state patch.
   }, [myTurn, view.turnPlayerId]);
+
+  useGameFeedback(view.log, myId);
+  const [muted, setMutedState] = useState(isMuted);
+  const toggleMute = () => {
+    setMuted(!muted);
+    setMutedState(!muted);
+  };
 
   // Toast fades after a few seconds so it never hides the board for long.
   const [toastVisible, setToastVisible] = useState(false);
@@ -141,9 +151,14 @@ export function Game({ view, myId, secret, onAsk, onGuess, onRematch, onLeave }:
         ))}
       </nav>
 
-      <p className="board-caption">
-        {selected.id === myId ? "Co inni wiedzą o Tobie" : `Plansza gracza ${selected.nickname}`} · zostało {selected.candidates.length}
-      </p>
+      <div className="board-caption">
+        <p>
+          {selected.id === myId ? "Co inni wiedzą o Tobie" : `Plansza gracza ${selected.nickname}`} · zostało {selected.candidates.length}
+        </p>
+        <button className="icon-btn" onClick={toggleMute} aria-pressed={!muted} aria-label={muted ? "Włącz dźwięk" : "Wycisz dźwięk"}>
+          {muted ? "🔇" : "🔊"}
+        </button>
+      </div>
 
       <section className="board">
         {board.map((c) => {
@@ -157,6 +172,7 @@ export function Game({ view, myId, secret, onAsk, onGuess, onRematch, onLeave }:
               animate={{ rotateY: out ? 180 : 0 }}
               transition={{ type: "spring", stiffness: 260, damping: 22 }}
               disabled={!guessable}
+              aria-pressed={guessable ? pendingGuess === c.id : undefined}
               onClick={() => setPendingGuess(c.id)}
               aria-label={`${c.name}${out ? ", odrzucony" : ""}`}
             >
@@ -244,6 +260,7 @@ export function Game({ view, myId, secret, onAsk, onGuess, onRematch, onLeave }:
         {lastEntry && toastVisible && (
           <motion.div
             key={view.log.length}
+            aria-hidden="true"
             className={`toast ${lastEntry.kind === "ask" ? (lastEntry.answer ? "yes" : "no") : lastEntry.kind === "guess" && lastEntry.correct ? "yes" : ""}`}
             initial={{ y: 20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
@@ -253,6 +270,11 @@ export function Game({ view, myId, secret, onAsk, onGuess, onRematch, onLeave }:
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Screen readers hear every event; the visual toast is decorative. */}
+      <p className="sr-only" aria-live="polite">
+        {lastEntry ? describe(lastEntry, name, board) : ""}
+      </p>
 
       <details className="log">
         <summary>Historia ({view.log.length})</summary>
@@ -301,7 +323,12 @@ export function Game({ view, myId, secret, onAsk, onGuess, onRematch, onLeave }:
 function PlayerTab({ player, me, active, turn, onClick, board }: { player: PlayerView; me: boolean; active: boolean; turn: boolean; onClick: () => void; board: Character[] }) {
   const revealed = board[player.revealedSecret];
   return (
-    <button className={`player-tab ${active ? "active" : ""} ${turn ? "is-turn" : ""} ${player.alive ? "" : "out"} ${player.connected ? "" : "offline"}`} onClick={onClick}>
+    <button
+      className={`player-tab ${active ? "active" : ""} ${turn ? "is-turn" : ""} ${player.alive ? "" : "out"} ${player.connected ? "" : "offline"}`}
+      onClick={onClick}
+      aria-pressed={active}
+      aria-label={`${me ? "Ty" : player.nickname}: ${player.alive ? `${player.candidates.length} twarzy` : "odpada"}${turn ? ", teraz ruch" : ""}${player.connected ? "" : ", rozłączony"}`}
+    >
       <span className="mini">{revealed ? <Avatar character={revealed} /> : <span className="q">?</span>}</span>
       <span className="who">
         {me ? "Ty" : player.nickname}
