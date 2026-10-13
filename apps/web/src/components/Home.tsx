@@ -74,7 +74,11 @@ export function Home({ connecting, error, onCreate, onJoin }: Props) {
         </button>
       </form>
 
-      {error && <p className="error">{error}</p>}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
     </main>
   );
 }

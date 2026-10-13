@@ -1,0 +1,77 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+
+async function openPlayer(browser: Browser, nickname: string, path = "/"): Promise<Page> {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(path);
+  await page.getByLabel("Twój nick").fill(nickname);
+  return page;
+}
+
+async function createRoom(page: Page): Promise<string> {
+  await page.getByRole("button", { name: "Stwórz pokój" }).click();
+  const code = (await page.locator(".room-code").innerText()).trim();
+  expect(code).toMatch(/^[A-Z]{4}$/);
+  return code;
+}
+
+async function startTwoPlayerGame(browser: Browser) {
+  const host = await openPlayer(browser, "Ania");
+  const code = await createRoom(host);
+  // The share link pre-fills the room code.
+  const guest = await openPlayer(browser, "Bartek", `/?room=${code}`);
+  await expect(guest.getByLabel("Kod pokoju")).toHaveValue(code);
+  await guest.getByRole("button", { name: "Dołącz", exact: true }).click();
+  await expect(host.locator(".player-list")).toContainText("Bartek");
+  await host.getByRole("button", { name: "Zaczynamy" }).click();
+  for (const page of [host, guest]) {
+    await expect(page.locator(".board")).toBeVisible();
+    await expect(page.locator(".secret-card strong")).not.toHaveText("…");
+  }
+  return { host, guest };
+}
+
+const secretName = (page: Page) => page.locator(".secret-card strong").innerText();
+const isMyTurn = async (page: Page) => (await page.locator(".turn.mine").count()) > 0;
+
+test("two players play a full game and start a rematch", async ({ browser }) => {
+  const { host, guest } = await startTwoPlayerGame(browser);
+  const [hostSecret, guestSecret] = [await secretName(host), await secretName(guest)];
+
+  const [actor, other] = (await isMyTurn(host)) ? [host, guest] : [guest, host];
+  const target = actor === host ? guestSecret : hostSecret;
+
+  await actor.getByRole("tab", { name: "Zgadnij" }).click();
+  await actor.locator(".board").getByRole("button", { name: target, exact: true }).click();
+  await actor.getByRole("button", { name: `To jest ${target}!` }).click();
+
+  await expect(actor.getByRole("heading", { name: "Wygrywasz!" })).toBeVisible();
+  await expect(other.getByRole("heading", { name: /^Wygrywa / })).toBeVisible();
+
+  await host.getByRole("button", { name: "Rewanż" }).click();
+  await expect(host.locator(".room-code")).toBeVisible();
+  await expect(guest.locator(".room-code")).toBeVisible();
+});
+
+test("asking crosses out faces for everyone and a reload keeps your seat", async ({ browser }) => {
+  const { host, guest } = await startTwoPlayerGame(browser);
+  const [actor, other] = (await isMyTurn(host)) ? [host, guest] : [guest, host];
+
+  await actor.locator(".question:not([disabled])").first().click();
+  await expect(actor.locator(".log summary")).toHaveText("Historia (1)");
+  await expect(other.locator(".log summary")).toHaveText("Historia (1)");
+  await expect(other.locator(".turn.mine")).toBeVisible();
+
+  const before = await secretName(other);
+  await other.reload();
+  await expect(other.locator(".board")).toBeVisible();
+  await expect(other.locator(".secret-card strong")).toHaveText(before);
+  await expect(other.locator(".turn.mine")).toBeVisible();
+});
+
+test("joining an unknown room shows an error", async ({ browser }) => {
+  const page = await openPlayer(browser, "Zosia");
+  await page.getByLabel("Kod pokoju").fill("QQQQ");
+  await page.getByRole("button", { name: "Dołącz", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("Nie ma pokoju o takim kodzie.");
+});
