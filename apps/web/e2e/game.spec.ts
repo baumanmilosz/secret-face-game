@@ -92,6 +92,28 @@ test("reactions appear on the other player's screen", async ({ browser }) => {
   await expect(guest.locator(".reaction-bubble")).toHaveCount(0, { timeout: 5000 });
 });
 
+test("powers: block skips the opponent's turn and scan reveals a trait", async ({ browser }) => {
+  const { host, guest } = await startTwoPlayerGame(browser);
+  const [actor, other] = (await isMyTurn(host)) ? [host, guest] : [guest, host];
+
+  await actor.getByRole("tab", { name: /Moce/ }).click();
+  await actor.getByRole("button", { name: /^Zablokuj:/ }).click();
+  await expect(other.locator(".player-tabs")).toContainText("⛔");
+
+  await actor.getByRole("tab", { name: "Zapytaj" }).click();
+  await actor.locator(".question:not([disabled])").first().click();
+  // The blocked opponent loses their turn, so it comes straight back.
+  await expect(actor.locator(".log summary")).toHaveText("Historia (3)");
+  await expect(actor.locator(".turn.mine")).toBeVisible();
+
+  await actor.getByRole("tab", { name: /Moce/ }).click();
+  await actor.getByRole("button", { name: "Kolor włosów" }).click();
+  await expect(other.locator(".turn.mine")).toBeVisible();
+  await other.locator(".log summary").click();
+  await expect(other.locator(".log")).toContainText("Kolor włosów");
+  await expect(other.locator(".log")).toContainText("traci turę");
+});
+
 test("is installable: manifest, icons and an active service worker", async ({ page, request }) => {
   const manifest = await (await request.get("/manifest.webmanifest")).json();
   expect(manifest).toMatchObject({ name: "Tajna Twarz", display: "standalone", start_url: "/" });

@@ -121,6 +121,15 @@ export class GameRoom extends DurableObject<Env> {
       case "removeBot":
         changed = this.engine.removeBot(playerId, message.playerId);
         break;
+      case "scan":
+        changed = this.engine.scan(playerId, message.targetId, message.trait, now);
+        break;
+      case "double":
+        changed = this.engine.double(playerId, now);
+        break;
+      case "block":
+        changed = this.engine.block(playerId, message.targetId, now);
+        break;
       case "react":
         this.handleReaction(playerId, message.emoji, now);
         return;

@@ -1,5 +1,9 @@
 import {
   QUESTIONS,
+  SCAN_TRAITS,
+  TRAIT_LABELS,
+  traitValueLabel,
+  type TraitKey,
   REACTIONS,
   REACTION_COOLDOWN_MS,
   type Reaction,
@@ -25,6 +29,9 @@ interface Props {
   onReact: (emoji: Reaction) => void;
   onAsk: (targetId: string, questionId: string) => void;
   onGuess: (targetId: string, characterId: number) => void;
+  onScan: (targetId: string, trait: TraitKey) => void;
+  onDouble: () => void;
+  onBlock: (targetId: string) => void;
   onRematch: () => void;
   onLeave: () => void;
 }
@@ -46,6 +53,14 @@ function describe(entry: LogEntry, name: (id: string) => string, board: Characte
       return `${name(entry.actorId)} → ${name(entry.targetId)}: ${getQuestion(entry.questionId)?.label ?? "?"} ${entry.answer ? "TAK" : "NIE"}`;
     case "guess":
       return `${name(entry.actorId)} zgaduje, że ${name(entry.targetId)} to ${board[entry.characterId]?.name}: ${entry.correct ? "TRAFIONE!" : "pudło"}`;
+    case "scan":
+      return `${name(entry.actorId)} skanuje ${name(entry.targetId)}: ${TRAIT_LABELS[entry.trait as TraitKey] ?? entry.trait} — ${traitValueLabel(entry.trait, entry.value)}`;
+    case "double":
+      return `${name(entry.actorId)} używa podwójnego ruchu`;
+    case "block":
+      return `${name(entry.actorId)} blokuje gracza ${name(entry.targetId)}`;
+    case "skipped":
+      return `${name(entry.actorId)} traci turę (blokada)`;
     case "timeout":
       return `${name(entry.actorId)} nie zdążył(a) z ruchem`;
     case "left":
@@ -55,7 +70,7 @@ function describe(entry: LogEntry, name: (id: string) => string, board: Characte
   }
 }
 
-export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, onRematch, onLeave }: Props) {
+export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, onScan, onDouble, onBlock, onRematch, onLeave }: Props) {
   const board = useMemo(() => generateBoard(view.seed), [view.seed]);
   const byId = useMemo(() => new Map(view.players.map((p) => [p.id, p])), [view.players]);
   const name = (id: string) => (id === myId ? "Ty" : byId.get(id)?.nickname ?? "?");
@@ -63,7 +78,7 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
   const opponents = view.players.filter((p) => p.id !== myId);
 
   const [selectedId, setSelectedId] = useState<string>(() => opponents.find((p) => p.alive)?.id ?? myId);
-  const [mode, setMode] = useState<"ask" | "guess">("ask");
+  const [mode, setMode] = useState<"ask" | "guess" | "powers">("ask");
   const [group, setGroup] = useState(GROUPS[0]!);
   const [pendingGuess, setPendingGuess] = useState<number | null>(null);
 
@@ -150,7 +165,7 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
             <strong>Koniec gry</strong>
           ) : (
             <>
-              <small>{myTurn ? "Twój ruch" : `Ruch: ${name(view.turnPlayerId)}`}</small>
+              <small>{myTurn ? (view.bonusAction ? "Twój ruch · +1" : "Twój ruch") : `Ruch: ${name(view.turnPlayerId)}`}</small>
               <strong className={secondsLeft <= 10 ? "urgent" : ""}>{secondsLeft}s</strong>
             </>
           )}
@@ -228,6 +243,9 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
                 <button role="tab" aria-selected={mode === "guess"} className={mode === "guess" ? "on" : ""} onClick={() => setMode("guess")}>
                   Zgadnij
                 </button>
+                <button role="tab" aria-selected={mode === "powers"} className={mode === "powers" ? "on" : ""} onClick={() => setMode("powers")}>
+                  Moce <span className="count">{me?.powers.length ?? 0}</span>
+                </button>
               </div>
 
               {mode === "ask" ? (
@@ -264,7 +282,7 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
                   </div>
                   <p className="split-legend">Liczby: ile twarzy zostanie przy odpowiedzi TAK / NIE.</p>
                 </>
-              ) : (
+              ) : mode === "guess" ? (
                 <div className="guess-bar">
                   {pendingGuess === null ? (
                     <p className="hint">Dotknij twarzy na planszy gracza {selected.nickname}.</p>
@@ -274,6 +292,39 @@ export function Game({ view, myId, secret, reactions, onReact, onAsk, onGuess, o
                     </button>
                   )}
                   <small>Pudło = tracisz ruch.</small>
+                </div>
+              ) : (
+                <div className="powers">
+                  <div className={`power ${me?.powers.includes("scan") ? "" : "used"}`}>
+                    <h3>🔍 Skan</h3>
+                    <p>Poznaj dokładną wartość jednej cechy gracza {selected.nickname}. Zużywa ruch.</p>
+                    {me?.powers.includes("scan") && (
+                      <div className="chips wrap">
+                        {SCAN_TRAITS.map((trait) => {
+                          const known = new Set(selected.candidates.map((id) => board[id]![trait])).size <= 1;
+                          return (
+                            <button key={trait} className="chip" disabled={known} onClick={() => onScan(selected.id, trait)}>
+                              {TRAIT_LABELS[trait]}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  <div className={`power ${me?.powers.includes("double") ? "" : "used"}`}>
+                    <h3>⏩ Podwójny ruch</h3>
+                    <p>Po tej akcji zagrasz jeszcze raz. Nie zużywa ruchu.</p>
+                    <button className="btn ghost" disabled={!me?.powers.includes("double") || view.bonusAction} onClick={onDouble}>
+                      {view.bonusAction ? "Aktywny" : "Aktywuj"}
+                    </button>
+                  </div>
+                  <div className={`power ${me?.powers.includes("block") ? "" : "used"}`}>
+                    <h3>⛔ Blokada</h3>
+                    <p>{selected.nickname} straci swoją następną turę. Nie zużywa ruchu.</p>
+                    <button className="btn ghost" disabled={!me?.powers.includes("block") || selected.blocked} onClick={() => onBlock(selected.id)}>
+                      {selected.blocked ? "Zablokowany" : `Zablokuj: ${selected.nickname}`}
+                    </button>
+                  </div>
                 </div>
               )}
             </>
@@ -370,7 +421,7 @@ function PlayerTab({ player, me, active, turn, onClick, board, reactions }: Play
       className={`player-tab ${active ? "active" : ""} ${turn ? "is-turn" : ""} ${player.alive ? "" : "out"} ${player.connected ? "" : "offline"}`}
       onClick={onClick}
       aria-pressed={active}
-      aria-label={`${me ? "Ty" : player.nickname}: ${player.alive ? `${player.candidates.length} twarzy` : "odpada"}${turn ? ", teraz ruch" : ""}${player.connected ? "" : ", rozłączony"}`}
+      aria-label={`${me ? "Ty" : player.nickname}: ${player.alive ? `${player.candidates.length} twarzy` : "odpada"}${turn ? ", teraz ruch" : ""}${player.blocked ? ", zablokowany" : ""}${player.connected ? "" : ", rozłączony"}`}
     >
       <span className="mini">{revealed ? <Avatar character={revealed} /> : <span className="q">?</span>}</span>
       <AnimatePresence>
@@ -390,7 +441,10 @@ function PlayerTab({ player, me, active, turn, onClick, board, reactions }: Play
       </AnimatePresence>
       <span className="who">
         {me ? "Ty" : player.bot ? `🤖 ${player.nickname}` : player.nickname}
-        <small>{player.alive ? `${player.candidates.length} twarzy` : "odpada"}</small>
+        <small>
+          {player.alive ? `${player.candidates.length} twarzy` : "odpada"}
+          {player.blocked && " · ⛔"}
+        </small>
       </span>
     </button>
   );

@@ -34,15 +34,15 @@ secret-face/
 
 - MVP done: rules above, tests, CI, single-origin dev setup, question hints.
 - Moved from a Node/Colyseus server to Cloudflare Workers + Durable Objects for free, always-on hosting.
+- Added: sounds and effects, accessibility, Playwright e2e in CI, solo mode with entropy-based bots, emoji reactions, PWA, powers.
 
 ## Phases
 
 1. **MVP (now)** — rules above, local dev with one command, tests for game core and a simulated multi-client game.
 2. **Mobile** — Expo client sharing `packages/shared`, playing in the same rooms as the web.
-3. **Powers** — one-time abilities: Scan (reveal one trait), Double question, Block.
-4. **Bot and hints** — entropy-based question picker; solo mode vs bot; "this question rules out ~40%" hint.
-5. **Release** — deploy on Cloudflare (done), sounds, animations, mobile polish, name and branding.
-6. **Later** — themed boards, custom boards, teams, free-form questions.
+3. **Themed boards** — animals, monsters, robots: new trait sets and art.
+4. **Rankings** — match history and ratings stored in the room's SQLite or a separate Durable Object.
+5. **Later** — custom boards, teams, bots that use powers.
 
 ## Definition of done (MVP)
 
