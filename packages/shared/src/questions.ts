@@ -1,65 +1,51 @@
-import type { Character, TraitKey, Traits } from "./traits.ts";
+import { getTheme, type Character, type ThemeDef } from "./themes/index.ts";
 
 export interface Question {
   id: string;
-  trait: TraitKey;
-  value: Traits[TraitKey];
+  trait: string;
+  value: string;
   /** Polish UI label. */
   label: string;
+  /** Group shown as a chip in the UI: the trait's label. */
   group: string;
 }
 
-const q = (trait: TraitKey, value: Traits[TraitKey], label: string, group: string): Question => ({
-  id: `${trait}:${String(value)}`,
-  trait,
-  value,
-  label,
-  group,
-});
+const cache = new Map<string, Question[]>();
 
-export const QUESTIONS: readonly Question[] = [
-  q("hairColor", "black", "Czy ma czarne włosy?", "Włosy"),
-  q("hairColor", "brown", "Czy ma brązowe włosy?", "Włosy"),
-  q("hairColor", "blonde", "Czy ma blond włosy?", "Włosy"),
-  q("hairColor", "red", "Czy ma rude włosy?", "Włosy"),
-  q("hairColor", "gray", "Czy ma siwe włosy?", "Włosy"),
-  q("hairStyle", "short", "Czy ma krótkie włosy?", "Fryzura"),
-  q("hairStyle", "long", "Czy ma długie włosy?", "Fryzura"),
-  q("hairStyle", "curly", "Czy ma kręcone włosy?", "Fryzura"),
-  q("hairStyle", "bald", "Czy jest łysy/łysa?", "Fryzura"),
-  q("glasses", true, "Czy nosi okulary?", "Dodatki"),
-  q("earrings", true, "Czy ma kolczyki?", "Dodatki"),
-  q("headwear", "cap", "Czy ma czapkę z daszkiem?", "Dodatki"),
-  q("headwear", "beanie", "Czy ma czapkę zimową?", "Dodatki"),
-  q("headwear", "none", "Czy ma odkrytą głowę?", "Dodatki"),
-  q("facialHair", "beard", "Czy ma brodę?", "Zarost"),
-  q("facialHair", "mustache", "Czy ma wąsy?", "Zarost"),
-  q("facialHair", "none", "Czy jest bez zarostu?", "Zarost"),
-  q("shirtColor", "red", "Czy ma czerwoną koszulkę?", "Koszulka"),
-  q("shirtColor", "blue", "Czy ma niebieską koszulkę?", "Koszulka"),
-  q("shirtColor", "green", "Czy ma zieloną koszulkę?", "Koszulka"),
-  q("shirtColor", "yellow", "Czy ma żółtą koszulkę?", "Koszulka"),
-  q("shirtColor", "purple", "Czy ma fioletową koszulkę?", "Koszulka"),
-  q("eyeColor", "brown", "Czy ma brązowe oczy?", "Oczy"),
-  q("eyeColor", "blue", "Czy ma niebieskie oczy?", "Oczy"),
-  q("eyeColor", "green", "Czy ma zielone oczy?", "Oczy"),
-];
-
-const BY_ID = new Map(QUESTIONS.map((question) => [question.id, question]));
-
-export function getQuestion(id: string): Question | undefined {
-  return BY_ID.get(id);
+/** Every askable question of a theme, derived from its trait values. */
+export function questionsFor(themeId: string): readonly Question[] {
+  let questions = cache.get(themeId);
+  if (!questions) {
+    const theme = getTheme(themeId);
+    questions = theme.traits.flatMap((trait) =>
+      trait.values
+        .filter((value) => value.question)
+        .map((value) => ({
+          id: `${trait.key}:${value.id}`,
+          trait: trait.key,
+          value: value.id,
+          label: value.question!,
+          group: trait.label,
+        })),
+    );
+    cache.set(themeId, questions);
+  }
+  return questions;
 }
 
-export function answerQuestion(question: Question, character: Character): boolean {
-  return character[question.trait] === question.value;
+export function getQuestion(themeId: string, id: string): Question | undefined {
+  return questionsFor(themeId).find((question) => question.id === id);
+}
+
+export function answerQuestion(question: Pick<Question, "trait" | "value">, character: Character): boolean {
+  return character.traits[question.trait] === question.value;
 }
 
 /** How a question would split the candidates: `yes` match it, `no` do not. */
 export function splitCandidates(
   candidates: readonly number[],
   board: readonly Character[],
-  question: Question,
+  question: Pick<Question, "trait" | "value">,
 ): { yes: number; no: number } {
   let yes = 0;
   for (const id of candidates) if (answerQuestion(question, board[id]!)) yes++;
@@ -75,8 +61,14 @@ export function isUseful(split: { yes: number; no: number }): boolean {
 export function filterCandidates(
   candidates: readonly number[],
   board: readonly Character[],
-  question: Question,
+  question: Pick<Question, "trait" | "value">,
   answer: boolean,
 ): number[] {
   return candidates.filter((id) => answerQuestion(question, board[id]!) === answer);
+}
+
+/** Polish labels for a theme's trait and one of its values (Scan results, log). */
+export function traitLabels(theme: ThemeDef, trait: string, value?: string): { trait: string; value: string } {
+  const def = theme.traits.find((t) => t.key === trait);
+  return { trait: def?.label ?? trait, value: def?.values.find((v) => v.id === value)?.label ?? value ?? "" };
 }

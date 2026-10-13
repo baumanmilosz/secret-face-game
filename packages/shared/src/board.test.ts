@@ -1,58 +1,61 @@
 import { describe, expect, it } from "vitest";
 import { BOARD_SIZE, generateBoard, isBalanced } from "./board.ts";
-import { QUESTIONS, answerQuestion, filterCandidates, isUseful, splitCandidates } from "./questions.ts";
+import { answerQuestion, filterCandidates, isUseful, questionsFor, splitCandidates } from "./questions.ts";
+import { THEMES, getTheme } from "./themes/index.ts";
 
-describe("generateBoard", () => {
-  it("is deterministic for a seed", () => {
-    expect(generateBoard(42)).toEqual(generateBoard(42));
+describe.each(THEMES.map((t) => [t.id]))("theme %s", (themeId) => {
+  const theme = getTheme(themeId);
+  const questions = questionsFor(themeId);
+
+  it("is well formed", () => {
+    expect(new Set(theme.names).size).toBe(theme.names.length);
+    expect(theme.names.length).toBeGreaterThanOrEqual(BOARD_SIZE);
+    expect(new Set(theme.traits.map((t) => t.key)).size).toBe(theme.traits.length);
+    expect(new Set(questions.map((q) => q.id)).size).toBe(questions.length);
+    expect(questions.length).toBeGreaterThanOrEqual(10);
+    for (const q of questions) expect(q.label).toMatch(/^Czy .+\?$/);
   });
 
-  it("creates unique, balanced boards for many seeds", () => {
-    for (let seed = 1; seed <= 200; seed++) {
-      const board = generateBoard(seed);
+  it("generates deterministic, unique, valid and balanced boards", () => {
+    expect(generateBoard(42, themeId)).toEqual(generateBoard(42, themeId));
+    for (let seed = 1; seed <= 60; seed++) {
+      const board = generateBoard(seed, themeId);
       expect(board).toHaveLength(BOARD_SIZE);
-      const keys = board.map(({ id, name, skinTone, ...traits }) => JSON.stringify(traits));
-      expect(new Set(keys).size).toBe(BOARD_SIZE);
+      expect(new Set(board.map((c) => JSON.stringify(c.traits))).size).toBe(BOARD_SIZE);
       expect(new Set(board.map((c) => c.name)).size).toBe(BOARD_SIZE);
-      expect(isBalanced(board)).toBe(true);
+      expect(isBalanced(board, themeId)).toBe(true);
+      for (const c of board) {
+        expect(theme.isValid?.(c.traits) ?? true).toBe(true);
+        for (const trait of theme.traits) expect(trait.values.map((v) => v.id)).toContain(c.traits[trait.key]);
+      }
     }
   });
 
-  it("never puts headwear on bald characters", () => {
-    for (let seed = 1; seed <= 100; seed++) {
-      for (const c of generateBoard(seed)) {
-        if (c.hairStyle === "bald") expect(c.headwear).toBe("none");
+  it("filtering is consistent and never drops the true secret", () => {
+    const board = generateBoard(7, themeId);
+    const all = board.map((c) => c.id);
+    for (const question of questions) {
+      const split = splitCandidates(all, board, question);
+      expect(isUseful(split)).toBe(true);
+      expect(filterCandidates(all, board, question, true)).toHaveLength(split.yes);
+    }
+    for (const secret of board) {
+      for (const question of questions) {
+        expect(filterCandidates(all, board, question, answerQuestion(question, secret))).toContain(secret.id);
       }
     }
   });
 });
 
-describe("questions", () => {
-  it("have unique ids", () => {
-    expect(new Set(QUESTIONS.map((q) => q.id)).size).toBe(QUESTIONS.length);
-  });
-
-  it("split counts match filtering, and useless questions change nothing", () => {
-    const board = generateBoard(11);
-    const all = board.map((c) => c.id);
-    for (const question of QUESTIONS) {
-      const split = splitCandidates(all, board, question);
-      expect(split.yes + split.no).toBe(all.length);
-      expect(filterCandidates(all, board, question, true)).toHaveLength(split.yes);
-      expect(isUseful(split)).toBe(true); // a fresh balanced board has no useless questions
+it("people boards never put headwear on bald characters", () => {
+  for (let seed = 1; seed <= 100; seed++) {
+    for (const c of generateBoard(seed, "people")) {
+      if (c.traits.hairStyle === "bald") expect(c.traits.headwear).toBe("none");
     }
-    const one = [board[0]!.id];
-    expect(isUseful(splitCandidates(one, board, QUESTIONS[0]!))).toBe(false);
-  });
+  }
+});
 
-  it("filtering always keeps the secret character", () => {
-    const board = generateBoard(7);
-    const all = board.map((c) => c.id);
-    for (const secret of board) {
-      for (const question of QUESTIONS) {
-        const answer = answerQuestion(question, secret);
-        expect(filterCandidates(all, board, question, answer)).toContain(secret.id);
-      }
-    }
-  });
+it("a single candidate makes every question useless", () => {
+  const board = generateBoard(3, "robots");
+  expect(isUseful(splitCandidates([board[0]!.id], board, questionsFor("robots")[0]!))).toBe(false);
 });

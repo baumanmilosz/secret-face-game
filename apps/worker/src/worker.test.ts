@@ -169,7 +169,7 @@ describe("worker", () => {
 
     // Whoever starts, within two turns the bot must have acted on its own.
     if (human.state!.turnPlayerId === human.playerId) {
-      await human.send({ type: "ask", targetId: bot.id, questionId: "glasses:true" });
+      await human.send({ type: "ask", targetId: bot.id, questionId: "glasses:yes" });
     }
     await until(() => human.state!.log.some((e) => e.actorId === bot.id), 6000);
     const botMove = human.state!.log.find((e) => e.actorId === bot.id)!;

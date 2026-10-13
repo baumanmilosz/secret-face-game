@@ -1,5 +1,6 @@
-import { MIN_PLAYERS, MAX_PLAYERS } from "@secret-face/shared";
-import { useState } from "react";
+import { MIN_PLAYERS, MAX_PLAYERS, THEMES, generateBoard } from "@secret-face/shared";
+import { useMemo, useState } from "react";
+import { Avatar } from "./Avatar.tsx";
 import type { GameView } from "../net.ts";
 
 interface Props {
@@ -8,11 +9,12 @@ interface Props {
   myId: string;
   onStart: () => void;
   onAddBot: () => void;
+  onSetTheme: (theme: string) => void;
   onRemoveBot: (playerId: string) => void;
   onLeave: () => void;
 }
 
-export function Lobby({ code, view, myId, onStart, onAddBot, onRemoveBot, onLeave }: Props) {
+export function Lobby({ code, view, myId, onStart, onAddBot, onSetTheme, onRemoveBot, onLeave }: Props) {
   const [copied, setCopied] = useState(false);
   const isHost = view.hostId === myId;
   const enough = view.players.filter((p) => p.connected).length >= MIN_PLAYERS;
@@ -63,6 +65,8 @@ export function Lobby({ code, view, myId, onStart, onAddBot, onRemoveBot, onLeav
         </ul>
       </section>
 
+      <ThemePicker selected={view.theme} editable={isHost} onSelect={onSetTheme} />
+
       {isHost && view.players.length < MAX_PLAYERS && (
         <button className="btn ghost" onClick={onAddBot}>
           🤖 Dodaj bota
@@ -79,5 +83,38 @@ export function Lobby({ code, view, myId, onStart, onAddBot, onRemoveBot, onLeav
         Wyjdź
       </button>
     </main>
+  );
+}
+
+function ThemePicker({ selected, editable, onSelect }: { selected: string; editable: boolean; onSelect: (theme: string) => void }) {
+  // One sample face per theme, from a fixed seed, so the cards are stable.
+  const samples = useMemo(() => new Map(THEMES.map((t) => [t.id, generateBoard(7, t.id)[0]!])), []);
+  const themes = editable ? THEMES : THEMES.filter((t) => t.id === selected);
+
+  return (
+    <section className="panel">
+      <h2>Motyw planszy</h2>
+      <div className={`theme-grid ${editable ? "" : "single"}`} role={editable ? "radiogroup" : undefined} aria-label="Motyw planszy">
+        {themes.map((theme) => (
+          <button
+            key={theme.id}
+            className={`theme-card ${theme.id === selected ? "on" : ""}`}
+            role={editable ? "radio" : undefined}
+            aria-checked={editable ? theme.id === selected : undefined}
+            disabled={!editable}
+            onClick={() => onSelect(theme.id)}
+          >
+            <span className="theme-face">
+              <Avatar character={samples.get(theme.id)!} theme={theme.id} />
+            </span>
+            <span className="theme-name">
+              {theme.emoji} {theme.name}
+            </span>
+            {!editable && <small>{theme.description}</small>}
+          </button>
+        ))}
+      </div>
+      {!editable && <p className="hint">Motyw wybiera host.</p>}
+    </section>
   );
 }

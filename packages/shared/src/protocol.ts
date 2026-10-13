@@ -24,7 +24,7 @@ export type Power = (typeof POWERS)[number];
 export type LogEntry =
   | { kind: "ask"; actorId: string; targetId: string; questionId: string; answer: boolean }
   | { kind: "guess"; actorId: string; targetId: string; characterId: number; correct: boolean }
-  | { kind: "scan"; actorId: string; targetId: string; trait: string; value: string | boolean }
+  | { kind: "scan"; actorId: string; targetId: string; trait: string; value: string }
   | { kind: "double"; actorId: string }
   | { kind: "block"; actorId: string; targetId: string }
   | { kind: "skipped"; actorId: string }
@@ -40,6 +40,7 @@ export type ClientMessage =
   | { type: "ask"; targetId: string; questionId: string }
   | { type: "guess"; targetId: string; characterId: number }
   | { type: "rematch" }
+  | { type: "setTheme"; theme: string }
   | { type: "addBot" }
   | { type: "removeBot"; playerId: string }
   | { type: "react"; emoji: Reaction }

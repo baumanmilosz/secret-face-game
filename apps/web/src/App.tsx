@@ -29,6 +29,7 @@ export function App() {
           myId={game.myId}
           onStart={() => game.send({ type: "start" })}
           onAddBot={() => game.send({ type: "addBot" })}
+          onSetTheme={(theme) => game.send({ type: "setTheme", theme })}
           onRemoveBot={(playerId) => game.send({ type: "removeBot", playerId })}
           onLeave={game.leave}
         />
