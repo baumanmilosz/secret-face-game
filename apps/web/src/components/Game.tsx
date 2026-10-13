@@ -191,7 +191,11 @@ export function Game({ view, myId, secret, onAsk, onGuess, onRematch, onLeave }:
           {!me?.alive ? (
             <p className="hint">Odpadłeś(-aś). Oglądasz grę do końca.</p>
           ) : !myTurn ? (
-            <p className="hint">Czekaj na swój ruch. Możesz przeglądać plansze innych graczy.</p>
+            <p className="hint">
+              {byId.get(view.turnPlayerId)?.bot
+                ? `${name(view.turnPlayerId)} myśli…`
+                : "Czekaj na swój ruch. Możesz przeglądać plansze innych graczy."}
+            </p>
           ) : selected.id === myId || !selected.alive ? (
             <p className="hint">Wybierz przeciwnika u góry.</p>
           ) : (
@@ -331,7 +335,7 @@ function PlayerTab({ player, me, active, turn, onClick, board }: { player: Playe
     >
       <span className="mini">{revealed ? <Avatar character={revealed} /> : <span className="q">?</span>}</span>
       <span className="who">
-        {me ? "Ty" : player.nickname}
+        {me ? "Ty" : player.bot ? `🤖 ${player.nickname}` : player.nickname}
         <small>{player.alive ? `${player.candidates.length} twarzy` : "odpada"}</small>
       </span>
     </button>

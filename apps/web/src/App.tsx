@@ -13,6 +13,7 @@ export function App() {
         connecting={game.connecting}
         error={game.error}
         onCreate={(nickname) => game.create(nickname)}
+        onSolo={(nickname) => game.create(nickname, { solo: true })}
         onJoin={(roomCode, nickname) => game.join(roomCode, nickname)}
       />
     );
@@ -22,7 +23,15 @@ export function App() {
     <>
       {game.reconnecting && <div className="banner">Łączenie ponownie…</div>}
       {view.phase === "lobby" ? (
-        <Lobby code={code} view={view} myId={game.myId} onStart={() => game.send({ type: "start" })} onLeave={game.leave} />
+        <Lobby
+          code={code}
+          view={view}
+          myId={game.myId}
+          onStart={() => game.send({ type: "start" })}
+          onAddBot={() => game.send({ type: "addBot" })}
+          onRemoveBot={(playerId) => game.send({ type: "removeBot", playerId })}
+          onLeave={game.leave}
+        />
       ) : (
         <Game
           key={view.seed}

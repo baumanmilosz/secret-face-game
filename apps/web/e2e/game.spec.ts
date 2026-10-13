@@ -69,6 +69,22 @@ test("asking crosses out faces for everyone and a reload keeps your seat", async
   await expect(other.locator(".turn.mine")).toBeVisible();
 });
 
+test("one click starts a solo game against a bot that plays its turns", async ({ browser }) => {
+  const page = await openPlayer(browser, "Solo");
+  await page.getByRole("button", { name: "Zagraj z botem" }).click();
+  await expect(page.locator(".board")).toBeVisible();
+  await expect(page.locator(".player-tabs")).toContainText("Robo");
+
+  if (await isMyTurn(page)) {
+    await page.locator(".question:not([disabled])").first().click();
+  }
+  // The bot answers with its own move and hands the turn back.
+  await expect(page.locator(".log summary")).not.toHaveText("Historia (0)", { timeout: 10_000 });
+  await expect(page.locator(".turn.mine")).toBeVisible({ timeout: 10_000 });
+  await page.locator(".log summary").click();
+  await expect(page.locator(".log")).toContainText("Robo");
+});
+
 test("joining an unknown room shows an error", async ({ browser }) => {
   const page = await openPlayer(browser, "Zosia");
   await page.getByLabel("Kod pokoju").fill("QQQQ");

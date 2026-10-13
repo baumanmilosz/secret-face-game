@@ -799,3 +799,18 @@ input:focus {
   font-size: 0.9rem;
   padding: 8px 16px;
 }
+
+.player-list .remove {
+  margin-left: auto;
+  border: none;
+  background: var(--ink-3);
+  border-radius: 99px;
+  width: 28px;
+  height: 28px;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.player-list .score + .remove {
+  margin-left: 8px;
+}

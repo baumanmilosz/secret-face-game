@@ -16,6 +16,7 @@ Real-time multiplayer deduction game for the browser, built for phones. 2–6 pl
 ## Features
 
 - **Rooms with a 4-letter code** and a share link, no accounts needed.
+- **Solo mode in one click:** play against bots that pick the most informative question (highest-entropy YES/NO split) using only public information.
 - **Server-authoritative rules:** turns, 60 s timer, questions answered by the server, guesses, elimination, rematch.
 - **Secrets never leave the server** until a player is eliminated or the game ends; each player receives only their own.
 - **Public deduction:** every player's remaining candidates are visible to all, with animated card flips.
@@ -23,6 +24,8 @@ Real-time multiplayer deduction game for the browser, built for phones. 2–6 pl
 - **Procedural SVG avatars** generated from traits, on a seeded, balanced board (every question splits the board).
 - **Resilient sessions:** reload the page or let the phone sleep and you rejoin the same seat (30 s grace period).
 - **Mobile-first UI:** your-turn vibration and tab title, share sheet, safe-area aware layout.
+- **Sound and feel:** synthesized sound effects with a mute toggle, confetti on hits and wins.
+- **Accessible:** screen reader announcements for game events, keyboard focus styles, reduced-motion support.
 
 ## Architecture
 
@@ -61,12 +64,13 @@ docs/PLAN.md     Rules, architecture and roadmap
 - **Secrets outside public state.** Broadcast state is built from the public part only; each secret goes to its owner in a private message. Tests assert no player ever receives someone else's secret.
 - **One Durable Object per room.** Cloudflare routes every player with the same code to the same single-threaded instance, so there are no race conditions and no external store. Idle rooms close after 20 minutes to stay within the free plan.
 - **Session tokens instead of accounts.** Joining returns a player id and a random token kept in `sessionStorage`; reconnecting with them restores the seat and the secret.
+- **Bots are just another client of the engine.** `chooseBotMove` sees only public state, so a bot cannot cheat, and the same code can power hints or offline play later.
 - **Board from a seed.** State carries one number; every client regenerates the identical board. Small payloads, deterministic tests.
 - **Single origin.** Page, API and WebSocket share one origin in production and in dev (Vite proxies `/api` to the local Worker), so LAN play, tunnels and HTTPS just work.
 
 ## Tech stack
 
-TypeScript · Cloudflare Workers · Durable Objects · React 19 · Vite · Motion · pnpm workspaces · Vitest · GitHub Actions
+TypeScript · Cloudflare Workers · Durable Objects · React 19 · Vite · Motion · Web Audio · pnpm workspaces · Vitest · Playwright · GitHub Actions
 
 ## Run locally
 
@@ -96,10 +100,13 @@ The app deploys as one Worker on the Cloudflare free plan.
 ```bash
 pnpm typecheck
 pnpm test
+pnpm --filter @secret-face/web e2e   # first run: pnpm --filter @secret-face/web exec playwright install chromium
 ```
 
 - `packages/shared`: board generation is deterministic, unique and balanced; filtering never drops the true secret; engine rules for joining, turns, asks, wrong and correct guesses, timeouts, leaving, winning and rematch.
-- `apps/worker`: starts the real Worker with `wrangler dev` and plays full games over WebSockets: room creation, unknown rooms, late joins rejected, reconnect with a session token, forged tokens rejected, no secret leaks.
+- `packages/shared` (bot): entropy maths, bot management rules, bots always pick a maximally informative question, and games with every seat on the bot strategy always finish.
+- `apps/worker`: starts the real Worker with `wrangler dev` and plays full games over WebSockets: room creation, unknown rooms, late joins rejected, reconnect with a session token, forged tokens rejected, no secret leaks, a bot taking its own turn.
+- `apps/web` (Playwright e2e, in CI): full two-player game with rematch, ask + reload resume, one-click solo game with a bot, unknown room error.
 
 ## Roadmap
 

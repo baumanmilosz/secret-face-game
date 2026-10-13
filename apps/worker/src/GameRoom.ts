@@ -2,6 +2,9 @@ import { DurableObject } from "cloudflare:workers";
 import {
   GameEngine,
   IDLE_MINUTES,
+  chooseBotMove,
+  generateBoard,
+  type Character,
   RECONNECT_SECONDS,
   type ClientMessage,
   type JoinError,
@@ -10,6 +13,8 @@ import {
 } from "@secret-face/shared";
 
 const MAX_MESSAGES_PER_SECOND = 20;
+/** Bots "think" for a moment so their moves are readable. */
+const BOT_DELAY_MS = [1200, 2200] as const;
 
 const stopTimer = (timer?: ReturnType<typeof setTimeout>) => {
   if (timer !== undefined) clearTimeout(timer);
@@ -39,7 +44,9 @@ export class GameRoom extends DurableObject<Env> {
   private sessions = new Map<string, Session>();
   private sockets = new Map<WebSocket, SocketInfo>();
   private turnTimer?: ReturnType<typeof setTimeout>;
+  private botTimer?: ReturnType<typeof setTimeout>;
   private idleTimer?: ReturnType<typeof setTimeout>;
+  private board: { seed: number; characters: Character[] } = { seed: -1, characters: [] };
 
   /** Reserves this room for a new code. False if the code is already in use. */
   async init(): Promise<boolean> {
@@ -104,6 +111,12 @@ export class GameRoom extends DurableObject<Env> {
         break;
       case "rematch":
         changed = this.engine.rematch(playerId);
+        break;
+      case "addBot":
+        changed = this.engine.addBot(playerId) !== null;
+        break;
+      case "removeBot":
+        changed = this.engine.removeBot(playerId, message.playerId);
         break;
       case "leave":
         this.removePlayer(playerId);
@@ -191,6 +204,7 @@ export class GameRoom extends DurableObject<Env> {
       }
     }
     this.scheduleTurnTimeout();
+    this.scheduleBotMove();
   }
 
   private sendSecrets() {
@@ -220,6 +234,29 @@ export class GameRoom extends DurableObject<Env> {
     }, delay);
   }
 
+  /** Plays the bot's turn after a short delay, only while a human is around to watch. */
+  private scheduleBotMove() {
+    stopTimer(this.botTimer);
+    const botId = this.engine.turnPlayerId;
+    if (this.engine.phase !== "playing" || !this.engine.isBot(botId) || !this.engine.hasConnectedHuman()) return;
+
+    const [min, max] = BOT_DELAY_MS;
+    this.botTimer = setTimeout(() => {
+      if (this.engine.turnPlayerId !== botId || this.engine.phase !== "playing") return;
+      const state = this.engine.publicState();
+      if (this.board.seed !== state.seed) this.board = { seed: state.seed, characters: generateBoard(state.seed) };
+      const move = chooseBotMove(state, this.board.characters, botId, Math.random);
+      if (!move) return;
+      const now = Date.now();
+      const changed =
+        move.type === "ask"
+          ? this.engine.ask(botId, move.targetId, move.questionId, now)
+          : this.engine.guess(botId, move.targetId, move.characterId, now);
+      // Bot moves do not count as activity, so a room left alone with bots still goes idle.
+      if (changed) this.broadcast();
+    }, min + Math.random() * (max - min));
+  }
+
   /** Closes idle rooms so forgotten tabs do not keep the object running. */
   private touch() {
     stopTimer(this.idleTimer);
@@ -229,6 +266,7 @@ export class GameRoom extends DurableObject<Env> {
       for (const session of this.sessions.values()) stopTimer(session.dropTimer);
       this.sessions.clear();
       stopTimer(this.turnTimer);
+      stopTimer(this.botTimer);
       this.engine = new GameEngine();
       this.createdAt = 0;
     }, IDLE_MINUTES * 60_000);

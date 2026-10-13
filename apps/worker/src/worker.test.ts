@@ -154,6 +154,29 @@ describe("worker", () => {
     [a, b].forEach((c) => c.close());
   }, 20_000);
 
+  it("plays solo against a bot that takes its own turns", async () => {
+    const code = await createRoom();
+    const human = await joined(code, "Solo");
+    await human.send({ type: "addBot" });
+    await until(() => human.state?.players.length === 2);
+    const bot = human.state!.players.find((p) => p.bot)!;
+    expect(bot.nickname).toBe("Robo");
+
+    await human.send({ type: "start" });
+    await until(() => human.state?.phase === "playing");
+
+    // Whoever starts, within two turns the bot must have acted on its own.
+    if (human.state!.turnPlayerId === human.playerId) {
+      await human.send({ type: "ask", targetId: bot.id, questionId: "glasses:true" });
+    }
+    await until(() => human.state!.log.some((e) => e.actorId === bot.id), 6000);
+    const botMove = human.state!.log.find((e) => e.actorId === bot.id)!;
+    expect(["ask", "guess"]).toContain(botMove.kind);
+    if (botMove.kind === "ask") expect(botMove.targetId).toBe(human.playerId);
+    await until(() => human.state!.turnPlayerId === human.playerId);
+    human.close();
+  }, 20_000);
+
   it("resumes a session after a dropped connection", async () => {
     const code = await createRoom();
     const a = await joined(code, "A");

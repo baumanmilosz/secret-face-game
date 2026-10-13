@@ -59,6 +59,8 @@ export function useGame() {
   const session = useRef<StoredSession | null>(null);
   const leaving = useRef(false);
   const attempt = useRef(0);
+  /** Solo mode: once seated, add a bot and start right away. */
+  const soloPending = useRef(false);
 
   const reset = useCallback((message: string | null) => {
     session.current = null;
@@ -92,6 +94,11 @@ export function useGame() {
             setConnecting(false);
             setReconnecting(false);
             setError(null);
+            if (soloPending.current) {
+              soloPending.current = false;
+              ws.send(JSON.stringify({ type: "addBot" } satisfies ClientMessage));
+              ws.send(JSON.stringify({ type: "start" } satisfies ClientMessage));
+            }
             break;
           case "state":
             setView(message.state);
@@ -145,7 +152,8 @@ export function useGame() {
     connect(roomCode.trim().toUpperCase(), { type: "join", nickname });
   };
 
-  const create = async (nickname: string) => {
+  const create = async (nickname: string, options: { solo?: boolean } = {}) => {
+    soloPending.current = options.solo ?? false;
     setError(null);
     setConnecting(true);
     try {
