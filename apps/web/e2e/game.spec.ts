@@ -134,6 +134,23 @@ test("the host picks a theme and everyone plays on that board", async ({ browser
   await expect(actor.locator(".log")).toContainText("Czy ma antenę?");
 });
 
+test("a compound question asks about two traits at once", async ({ browser }) => {
+  const { host, guest } = await startTwoPlayerGame(browser);
+  const [actor, other] = (await isMyTurn(host)) ? [host, guest] : [guest, host];
+
+  await actor.getByRole("tab", { name: "Złożone (i / albo)" }).click();
+  await actor.locator(".question", { hasText: "Czy ma rude włosy?" }).click();
+  await actor.getByRole("radio", { name: "ALBO" }).click();
+  await actor.locator(".question", { hasText: "Czy ma czarne włosy?" }).click();
+  const ask = actor.locator(".ask-compound");
+  await expect(ask).toContainText("Czy ma rude włosy albo ma czarne włosy?");
+  await ask.click();
+
+  await expect(other.locator(".turn.mine")).toBeVisible();
+  await other.locator(".log summary").click();
+  await expect(other.locator(".log")).toContainText("Czy ma rude włosy albo ma czarne włosy?");
+});
+
 test("is installable: manifest, icons and an active service worker", async ({ page, request }) => {
   const manifest = await (await request.get("/manifest.webmanifest")).json();
   expect(manifest).toMatchObject({ name: "Tajna Twarz", display: "standalone", start_url: "/" });
