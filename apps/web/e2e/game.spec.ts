@@ -92,6 +92,20 @@ test("reactions appear on the other player's screen", async ({ browser }) => {
   await expect(guest.locator(".reaction-bubble")).toHaveCount(0, { timeout: 5000 });
 });
 
+test("is installable: manifest, icons and an active service worker", async ({ page, request }) => {
+  const manifest = await (await request.get("/manifest.webmanifest")).json();
+  expect(manifest).toMatchObject({ name: "Tajna Twarz", display: "standalone", start_url: "/" });
+  for (const icon of manifest.icons as { src: string }[]) {
+    expect((await request.get(icon.src)).ok()).toBe(true);
+  }
+  const sw = await request.get("/sw.js");
+  expect(sw.headers()["cache-control"]).toBe("no-cache");
+
+  await page.goto("/");
+  const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
+  expect(scope).toMatch(/\/$/);
+});
+
 test("joining an unknown room shows an error", async ({ browser }) => {
   const page = await openPlayer(browser, "Zosia");
   await page.getByLabel("Kod pokoju").fill("QQQQ");
